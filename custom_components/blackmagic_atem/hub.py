@@ -34,7 +34,6 @@ from .const import (
     READY_MESSAGE,
     RECONNECT_MAX_DELAY,
     RECONNECT_MIN_DELAY,
-    SECTION_NAMES,
     STORAGE_VERSION,
     UPDATE_BUNDLE_DELAY,
 )
@@ -73,6 +72,8 @@ class AtemHub:
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
+        # Unique ids of every entity built for this setup (stale ones get removed).
+        self.created_unique_ids: set[str] = set()
         self._listeners: dict[tuple[Any, ...], set[CALLBACK_TYPE]] = {}
         self._pending: set[tuple[Any, ...]] = set()
         self._flush_handle: asyncio.TimerHandle | None = None
@@ -93,24 +94,31 @@ class AtemHub:
         """The switcher's own unique id (shown as serial number)."""
         return self.caps.unique_id or normalize_unique_id(self.entry.unique_id)
 
-    def device_info(self, section: str | None = None) -> DeviceInfo:
-        """The switcher's device, or the sub-device that groups one section."""
-        if section is None:
-            return DeviceInfo(
-                identifiers={(DOMAIN, self.uid)},
-                name=self.entry.title,
-                manufacturer=MANUFACTURER,
-                model=self.caps.product_name,
-                sw_version=f"Protocol {self.caps.protocol}" if self.caps.protocol else None,
-                serial_number=self.serial,
-            )
+    @property
+    def device_info(self) -> DeviceInfo:
+        """One device per switcher; sections are grouped by entity name."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self.uid}_{section}")},
-            name=f"{self.entry.title} {SECTION_NAMES[section]}",
+            identifiers={(DOMAIN, self.uid)},
+            name=self.entry.title,
             manufacturer=MANUFACTURER,
             model=self.caps.product_name,
-            via_device=(DOMAIN, self.uid),
+            sw_version=f"Protocol {self.caps.protocol}" if self.caps.protocol else None,
+            serial_number=self.serial,
         )
+
+    @callback
+    def async_post_message(self, text: str) -> None:
+        """Show a remark of the integration itself in the mixer message entity."""
+        self.message = text[:255]
+        self.message_time = dt_util.utcnow()
+        self.message_count += 1
+        self.hass.bus.async_fire(
+            EVENT_MIXER_MESSAGE,
+            {"entry_id": self.entry.entry_id, "host": self.host, "message": self.message},
+        )
+        self._pending.add(("message",))
+        if self._flush_handle is None:
+            self._flush_handle = self.hass.loop.call_later(UPDATE_BUNDLE_DELAY, self._flush)
 
     async def async_setup(self) -> None:
         """Connect, or fall back to the stored snapshot when the switcher is off."""

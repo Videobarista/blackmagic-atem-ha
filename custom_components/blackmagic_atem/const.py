@@ -19,7 +19,8 @@ SECTION_AUDIO = "audio"
 SECTION_MEDIA = "media"
 ALL_SECTIONS = [SECTION_SWITCHING, SECTION_AUDIO, SECTION_MEDIA]
 DEFAULT_SECTIONS = [SECTION_SWITCHING]
-# Each section gets its own (sub)device, so Home Assistant groups its entities.
+# Entity names start with their section, so the device page lists each
+# section's entities together (Home Assistant sorts them by name).
 SECTION_NAMES = {SECTION_SWITCHING: "Switching", SECTION_AUDIO: "Audio", SECTION_MEDIA: "Media"}
 
 # Reconnect back-off while a switcher is off or unreachable (seconds).

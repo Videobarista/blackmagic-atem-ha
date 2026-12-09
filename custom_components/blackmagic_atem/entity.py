@@ -7,7 +7,16 @@ from typing import Any
 from homeassistant.core import callback
 from homeassistant.helpers.entity import Entity
 
+from .const import SECTION_NAMES
 from .hub import AtemHub
+
+
+def section_name(section: str | None, name: str) -> str:
+    """Prefix a name with its section ("Switching ME1 Program") unless it already starts so."""
+    if section is None:
+        return name
+    prefix = SECTION_NAMES[section]
+    return name if name.lower().startswith(prefix.lower()) else f"{prefix} {name}"
 
 
 def number(value: int, width: int = 2) -> str:
@@ -22,14 +31,16 @@ class AtemEntity(Entity):
     _attr_should_poll = False
     # Hub change keys this entity listens to (the connection is always added).
     _listen: tuple[tuple[Any, ...], ...] = ()
-    # Section (sub-device) the entity belongs to; None = the switcher itself.
+    # Section the entity belongs to; its name then starts with the section name,
+    # so the device page lists a section's entities together.
     _section: str | None = None
 
     def __init__(self, hub: AtemHub, key: str, name: str) -> None:
         self.hub = hub
         self._attr_unique_id = f"{hub.uid}_{key}"
-        self._attr_name = name
-        self._attr_device_info = hub.device_info(self._section)
+        hub.created_unique_ids.add(self._attr_unique_id)
+        self._attr_name = section_name(self._section, name)
+        self._attr_device_info = hub.device_info
 
     @property
     def available(self) -> bool:

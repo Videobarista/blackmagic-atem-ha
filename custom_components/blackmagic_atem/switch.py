@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -9,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
-from .atem import commands, recording_state, streaming_state
+from .atem import commands, recording_error, recording_state, streaming_error, streaming_state
 from .const import SECTION_SWITCHING
 from .entity import AtemEntity
 from .hub import AtemHub
@@ -135,8 +136,14 @@ class StreamingSwitch(AtemEntity, SwitchEntity):
         return None if raw is None else streaming_state(raw) in ("connecting", "streaming")
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Start streaming."""
+        """Start streaming; say so in the mixer message when the switcher does not start."""
         await self.hub.async_send(commands.streaming(True))
+        await _check_started(self.hub, lambda: self.is_on, "Streaming did not start", self._why)
+
+    def _why(self) -> str | None:
+        raw = self.hub.client.state.streaming
+        error = None if raw is None else streaming_error(raw)
+        return None if error is None else error.replace("_", " ")
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop streaming."""
@@ -159,9 +166,39 @@ class RecordingSwitch(AtemEntity, SwitchEntity):
         return None if raw is None else recording_state(raw) == "recording"
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Start recording (the switcher ignores it without a usable disk)."""
+        """Start recording; without a usable disk, say why in the mixer message."""
+        raw = self.hub.client.state.recording
+        problem = None if raw is None else recording_error(raw)
+        if problem not in (None, "none"):
+            self.hub.async_post_message(f"Cannot record: {_DISK_PROBLEMS.get(problem, problem)}")
+            return
         await self.hub.async_send(commands.recording(True))
+        await _check_started(self.hub, lambda: self.is_on, "Recording did not start", lambda: None)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop recording."""
         await self.hub.async_send(commands.recording(False))
+
+
+_DISK_PROBLEMS = {
+    "no_media": "no disk",
+    "media_full": "disk full",
+    "media_error": "disk error",
+    "media_unformatted": "disk not formatted",
+    "dropping_frames": "disk too slow (dropping frames)",
+    "unknown": "unknown disk problem",
+}
+# How long the switcher gets to confirm a start before we say it did not.
+START_TIMEOUT = 3.0
+
+
+async def _check_started(hub: AtemHub, started: Any, message: str, why: Any) -> None:
+    """Post a mixer message when a start command has no effect (the switcher stays silent)."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + START_TIMEOUT
+    while loop.time() < deadline:
+        if started() or not hub.connected:
+            return
+        await asyncio.sleep(0.1)
+    reason = why()
+    hub.async_post_message(f"{message}: {reason}" if reason else message)

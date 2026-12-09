@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AtemConfigEntry
 from .atem import commands
 from .const import SECTION_SWITCHING
-from .entity import AtemEntity, number
+from .entity import AtemEntity, number, section_name
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -72,7 +72,7 @@ class MacroButton(AtemEntity, ButtonEntity):
 
     def __init__(self, hub: AtemHub, index: int) -> None:
         width = len(str(max(hub.caps.macro_slots, 1)))
-        self._prefix = f"Macro {number(index, width)}"
+        self._prefix = section_name(self._section, f"Macro {number(index, width)}")
         super().__init__(hub, f"macro{index + 1}", self._prefix)
         self._index = index
         self._listen = (("macros",),)

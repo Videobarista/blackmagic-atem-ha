@@ -45,10 +45,10 @@ report per-output source lists, so the dropdowns then fall back to a list based 
 ## Features
 
 All entities are created from what your switcher reports, so a 1 M/E Mini and
-a 4 M/E Constellation each get exactly their own set. Each section gets its own
-sub-device (for example *ATEM Mini Extreme Switching*, *... Audio*, *... Media*),
-linked to the switcher's device, so Home Assistant shows the entities grouped per
-section instead of one long list.
+a 4 M/E Constellation each get exactly their own set. Everything belongs to one
+device per switcher. The names of section entities start with the section
+(*Switching ME1 Program*, *Audio Input 1*, *Media Player 1*), so the device page,
+which sorts by name, lists each section's entities together.
 
 **Always**
 - **Connection** (binary sensor): stays available, off when the switcher is unreachable.
@@ -129,6 +129,11 @@ automation:
 Many refusals are silent on the switcher's side: a source that is not allowed
 on an output, or a macro slot that is empty, is simply ignored. The
 integration therefore only offers allowed sources in its dropdowns.
+
+When a start command has no effect, the integration says so in the same entity:
+*Cannot record: disk not formatted* (no command is sent without a usable disk),
+*Recording did not start* or *Streaming did not start*, since the switcher itself
+stays silent in those cases.
 
 Real technical problems are logged: a lost or refused connection (all client
 slots taken) once per outage instead of on every retry, and unexpected errors

@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, STORAGE_VERSION
@@ -32,18 +32,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: AtemConfigEntry) -> bool
     entry.runtime_data = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_unused_section_devices(hass, entry, hub)
+    _remove_stale_entities(hass, entry, hub)
     hub.async_start()
     return True
+
+
+def _remove_stale_entities(hass: HomeAssistant, entry: AtemConfigEntry, hub: AtemHub) -> None:
+    """Entities of a section that was switched off (or a deleted macro) leave the registry."""
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id not in hub.created_unique_ids:
+            registry.async_remove(entity.entity_id)
 
 
 def _remove_unused_section_devices(
     hass: HomeAssistant, entry: AtemConfigEntry, hub: AtemHub
 ) -> None:
-    """A section switched off in the options takes its sub-device and entities with it."""
+    """Remove the per-section sub-devices of v0.2.1: everything lives on one device again.
+
+    Runs after the platforms are set up, so the entities have already moved to
+    the switcher's own device and only empty sub-devices are removed.
+    """
     registry = dr.async_get(hass)
-    wanted = {(DOMAIN, hub.uid)} | {(DOMAIN, f"{hub.uid}_{section}") for section in hub.sections}
     for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
-        if not device.identifiers & wanted:
+        if (DOMAIN, hub.uid) not in device.identifiers:
             registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
 
 

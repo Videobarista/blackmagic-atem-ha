@@ -28,10 +28,11 @@ from .conftest import MINI_UID, FakeClient
 
 @pytest.fixture(autouse=True)
 def fast_timers() -> Any:
-    """Make reconnects and update bundling instant."""
+    """Make reconnects, update bundling and start checks instant."""
     with (
         patch("custom_components.blackmagic_atem.hub.RECONNECT_MIN_DELAY", 0.01),
         patch("custom_components.blackmagic_atem.hub.UPDATE_BUNDLE_DELAY", 0),
+        patch("custom_components.blackmagic_atem.switch.START_TIMEOUT", 0.05),
     ):
         yield
 
@@ -340,11 +341,8 @@ async def test_options_change_reloads(
     assert registry.async_get_entity_id("select", DOMAIN, f"{MINI_UID}_me1_program") is None
     from homeassistant.helpers import device_registry as dr
 
-    names = {
-        d.name
-        for d in dr.async_entries_for_config_entry(dr.async_get(hass), mock_config_entry.entry_id)
-    }
-    assert names == {"ATEM Mini Extreme", "ATEM Mini Extreme Media"}
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), mock_config_entry.entry_id)
+    assert len(devices) == 1
 
 
 async def test_send_while_disconnected(
@@ -430,22 +428,47 @@ async def test_streaming_recording_and_address(
     from homeassistant.helpers import device_registry as dr
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), mock_config_entry.entry_id)
-    main = next(d for d in devices if (DOMAIN, MINI_UID) in d.identifiers)
-    assert main.serial_number == MINI_UID
-    switching = next(d for d in devices if (DOMAIN, f"{MINI_UID}_switching") in d.identifiers)
-    assert switching.name == "ATEM Mini Extreme Switching"
-    assert switching.via_device_id == main.id
+    # One device; sections are grouped by entity name.
+    assert len(devices) == 1
+    assert devices[0].serial_number == MINI_UID
+    program = hass.states.get(entity_id(hass, "select", "me1_program"))
+    assert program.name == "ATEM Mini Extreme Switching ME1 Program"
 
     for service, key, expected in (
         ("turn_on", "streaming_switch", commands.streaming(True)),
         ("turn_off", "streaming_switch", commands.streaming(False)),
-        ("turn_on", "recording_switch", commands.recording(True)),
         ("turn_off", "recording_switch", commands.recording(False)),
     ):
         await hass.services.async_call(
             "switch", service, {"entity_id": entity_id(hass, "switch", key)}, blocking=True
         )
         assert client.sent[-1] == expected
+    await flush(hass)
+    # The switcher stayed silent: the integration says so.
+    message = entity_id(hass, "sensor", "mixer_message")
+    assert hass.states.get(message).state == "Streaming did not start"
+
+    # Without a usable disk, Record is not sent and the reason is shown.
+    record = {"entity_id": entity_id(hass, "switch", "recording_switch")}
+    sent = len(client.sent)
+    await hass.services.async_call("switch", "turn_on", record, blocking=True)
+    await flush(hass)
+    assert len(client.sent) == sent
+    assert hass.states.get(message).state == "Cannot record: no disk"
+    client.push("RTMS", struct.pack(">HHI", 0x0010, 0, 0))
+    await hass.services.async_call("switch", "turn_on", record, blocking=True)
+    await flush(hass)
+    assert hass.states.get(message).state == "Cannot record: disk not formatted"
+    client.push("RTMS", struct.pack(">HHI", 0x0002, 0, 0))
+    await hass.services.async_call("switch", "turn_on", record, blocking=True)
+    assert client.sent[-1] == commands.recording(True)
+    await flush(hass)
+    assert hass.states.get(message).state == "Recording did not start"
+    client.push("StRS", struct.pack(">HH", 0x0011, 0))
+    stream = {"entity_id": entity_id(hass, "switch", "streaming_switch")}
+    await hass.services.async_call("switch", "turn_on", stream, blocking=True)
+    await flush(hass)
+    assert hass.states.get(message).state == "Streaming did not start: invalid state"
 
     # A formatted disk, then recording; streaming connects.
     disk = struct.pack(">II", 301, 7200) + struct.pack(">H", 4) + b"SSD".ljust(64, b"\0")
@@ -548,3 +571,35 @@ async def test_audio_classic(hass: HomeAssistant) -> None:
     client.push("AMIP", struct.pack(">HB", 1, 0) + bytes(3) + struct.pack(">HB", 1, 2) + bytes(5))
     await flush(hass)
     assert state("audio_1").state == "afv"
+
+
+async def test_old_section_devices_are_removed(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """The per-section sub-devices of v0.2.1 disappear; their entities move to the switcher."""
+    from homeassistant.helpers import device_registry as dr
+
+    mock_config_entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    old = registry.async_get_or_create(
+        config_entry_id=mock_config_entry.entry_id,
+        identifiers={(DOMAIN, f"{MINI_UID}_switching")},
+        name="ATEM Mini Extreme Switching",
+    )
+    entities = er.async_get(hass)
+    entities.async_get_or_create(
+        "select",
+        DOMAIN,
+        f"{MINI_UID}_me1_program",
+        device_id=old.id,
+        config_entry=mock_config_entry,
+    )
+    entities.async_get_or_create(
+        "button", DOMAIN, f"{MINI_UID}_macro77", config_entry=mock_config_entry
+    )
+    await setup(hass, mock_config_entry)
+    devices = dr.async_entries_for_config_entry(registry, mock_config_entry.entry_id)
+    assert [d.identifiers for d in devices] == [{(DOMAIN, MINI_UID)}]
+    assert entities.async_get(entity_id(hass, "select", "me1_program")).device_id == devices[0].id
+    # A macro that no longer exists is cleaned up.
+    assert entities.async_get_entity_id("button", DOMAIN, f"{MINI_UID}_macro77") is None
