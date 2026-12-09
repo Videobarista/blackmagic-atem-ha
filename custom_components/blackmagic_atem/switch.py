@@ -13,7 +13,7 @@ from . import AtemConfigEntry
 from .atem import commands, recording_error, recording_state, streaming_error, streaming_state
 from .const import SECTION_SWITCHING
 from .entity import AtemEntity
-from .hub import AtemHub
+from .hub import DISK_PROBLEMS, AtemHub
 
 PARALLEL_UPDATES = 0
 
@@ -170,7 +170,7 @@ class RecordingSwitch(AtemEntity, SwitchEntity):
         raw = self.hub.client.state.recording
         problem = None if raw is None else recording_error(raw)
         if problem not in (None, "none"):
-            self.hub.async_post_message(f"Cannot record: {_DISK_PROBLEMS.get(problem, problem)}")
+            self.hub.async_post_message(f"Cannot record: {DISK_PROBLEMS.get(problem, problem)}")
             return
         await self.hub.async_send(commands.recording(True))
         await _check_started(self.hub, lambda: self.is_on, "Recording did not start", lambda: None)
@@ -180,25 +180,23 @@ class RecordingSwitch(AtemEntity, SwitchEntity):
         await self.hub.async_send(commands.recording(False))
 
 
-_DISK_PROBLEMS = {
-    "no_media": "no disk",
-    "media_full": "disk full",
-    "media_error": "disk error",
-    "media_unformatted": "disk not formatted",
-    "dropping_frames": "disk too slow (dropping frames)",
-    "unknown": "unknown disk problem",
-}
 # How long the switcher gets to confirm a start before we say it did not.
 START_TIMEOUT = 3.0
 
 
 async def _check_started(hub: AtemHub, started: Any, message: str, why: Any) -> None:
-    """Post a mixer message when a start command has no effect (the switcher stays silent)."""
+    """Post a mixer message when a start command has no effect (the switcher stays silent).
+
+    Nothing is added when another remark (from the switcher or the hub) came in meanwhile.
+    """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + START_TIMEOUT
+    count = hub.message_count
     while loop.time() < deadline:
         if started() or not hub.connected:
             return
         await asyncio.sleep(0.1)
+    if hub.message_count != count:
+        return
     reason = why()
     hub.async_post_message(f"{message}: {reason}" if reason else message)

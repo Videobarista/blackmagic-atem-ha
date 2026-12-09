@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import struct
 from typing import Any
@@ -33,6 +34,7 @@ def fast_timers() -> Any:
         patch("custom_components.blackmagic_atem.hub.RECONNECT_MIN_DELAY", 0.01),
         patch("custom_components.blackmagic_atem.hub.UPDATE_BUNDLE_DELAY", 0),
         patch("custom_components.blackmagic_atem.switch.START_TIMEOUT", 0.05),
+        patch("custom_components.blackmagic_atem.hub.STREAM_CONNECT_TIMEOUT", 0.05),
     ):
         yield
 
@@ -603,3 +605,53 @@ async def test_old_section_devices_are_removed(
     assert entities.async_get(entity_id(hass, "select", "me1_program")).device_id == devices[0].id
     # A macro that no longer exists is cleaned up.
     assert entities.async_get_entity_id("button", DOMAIN, f"{MINI_UID}_macro77") is None
+
+
+async def test_stream_and_record_remarks(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Problems the switcher stays silent about show up in the mixer message."""
+    client = await setup(hass, mock_config_entry)
+    message = entity_id(hass, "sensor", "mixer_message")
+
+    async def remark() -> str:
+        await flush(hass)
+        return hass.states.get(message).state
+
+    # A stream that never connects (as the real switcher does without a working stream).
+    client.push("StRS", struct.pack(">HH", 0x0002, 0))
+    await asyncio.sleep(0.1)
+    assert (await remark()).startswith("Streaming is still connecting after")
+    client.push("StRS", struct.pack(">HH", 0x0004, 0))
+    assert await remark() == "Streaming connected"
+    client.push("StRS", struct.pack(">HH", 0x0002, 0))
+    assert await remark() == "Streaming connection lost; the switcher keeps reconnecting"
+    client.push("StRS", struct.pack(">HH", 0x0004, 0))
+    assert await remark() == "Streaming connected"
+    client.push("StRS", struct.pack(">HH", 0x0001, 0))
+    assert await remark() == "Streaming connected"
+    # A normal start says nothing; an error does.
+    client.push("StRS", struct.pack(">HH", 0x0004, 0))
+    client.push("StRS", struct.pack(">HH", 0x0001, 0))
+    client.push("StRS", struct.pack(">HH", 0x8001, 0))
+    assert await remark() == "Streaming error: unknown"
+
+    # Disk problems while recording.
+    client.push("RTMS", struct.pack(">HHI", 0x0003, 0, 600))
+    assert await remark() == "Streaming error: unknown"
+    client.push("RTMS", struct.pack(">HHI", 0x0023, 0, 600))
+    assert await remark() == "Recording: disk too slow (dropping frames)"
+    client.push("RTMS", struct.pack(">HHI", 0x0004, 0, 0))
+    assert await remark() == "Recording stopped: disk full"
+    # Inserting an unformatted disk while not recording is no remark.
+    client.push("RTMS", struct.pack(">HHI", 0x0010, 0, 0))
+    assert await remark() == "Recording stopped: disk full"
+
+    # A lost session cancels the pending remark; after the reconnect the
+    # current state is the new baseline.
+    client.push("StRS", struct.pack(">HH", 0x0002, 0))
+    client.drop()
+    await asyncio.sleep(0.2)
+    await flush(hass)
+    assert client.connected
+    assert hass.states.get(message).state == "Ready"

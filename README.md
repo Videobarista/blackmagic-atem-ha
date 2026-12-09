@@ -130,10 +130,18 @@ Many refusals are silent on the switcher's side: a source that is not allowed
 on an output, or a macro slot that is empty, is simply ignored. The
 integration therefore only offers allowed sources in its dropdowns.
 
-When a start command has no effect, the integration says so in the same entity:
-*Cannot record: disk not formatted* (no command is sent without a usable disk),
-*Recording did not start* or *Streaming did not start*, since the switcher itself
-stays silent in those cases.
+The switcher stays silent about most streaming and recording problems, so the
+integration adds its own remarks to the same entity, also when the stream or
+recording was started from a panel or ATEM Software Control:
+
+- *Cannot record: disk not formatted* (or no disk, disk full): no command is sent
+  without a usable disk.
+- *Recording: disk too slow (dropping frames)*, *Recording stopped: disk full*.
+- *Streaming is still connecting after 10 s: check the stream settings and the
+  network* (without a working stream the switcher keeps trying forever),
+  *Streaming connection lost; the switcher keeps reconnecting*, *Streaming
+  connected* once it recovers, and *Streaming error: ...*.
+- *Recording did not start* or *Streaming did not start* when nothing happens.
 
 Real technical problems are logged: a lost or refused connection (all client
 slots taken) once per outage instead of on every retry, and unexpected errors

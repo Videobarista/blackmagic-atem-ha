@@ -4,6 +4,11 @@ Keeps the session up (reconnecting with exponential back-off while the
 switcher is off), bundles the switcher's pushed changes into one state write
 per entity, keeps the capability snapshot current and turns the switcher's
 own messages ("Warn") into an entity and an event instead of log lines.
+
+The switcher stays silent about most streaming and recording problems (it
+keeps "connecting" forever without a working stream, and drops a recording
+when the disk is full), so the hub watches those states and adds its own
+remarks to the same entity, whoever started the stream or recording.
 """
 
 from __future__ import annotations
@@ -20,7 +25,17 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .atem import AtemClient, AtemConnectionError, AtemError, AtemRefusedError, normalize_unique_id
+from .atem import (
+    AtemClient,
+    AtemConnectionError,
+    AtemError,
+    AtemRefusedError,
+    normalize_unique_id,
+    recording_error,
+    recording_state,
+    streaming_error,
+    streaming_state,
+)
 from .capabilities import Capabilities
 from .const import (
     CONF_HOST,
@@ -39,6 +54,18 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# Plain-language disk problems for the mixer message.
+DISK_PROBLEMS = {
+    "no_media": "no disk",
+    "media_full": "disk full",
+    "media_error": "disk error",
+    "media_unformatted": "disk not formatted",
+    "dropping_frames": "disk too slow (dropping frames)",
+    "unknown": "unknown disk problem",
+}
+# How long "connecting" may take before the mixer message says so.
+STREAM_CONNECT_TIMEOUT = 10.0
 
 # Listener key that every listener also gets: connection up or down.
 KEY_CONNECTION = ("connection",)
@@ -81,6 +108,11 @@ class AtemHub:
         self._stopping = False
         self._offline_logged = False
         self._refused_logged = False
+        # Last seen (state, error) of streaming and recording, for the remarks.
+        self._streaming_seen: tuple[str, str | None] | None = None
+        self._recording_seen: tuple[str, str] | None = None
+        self._stream_warned = False
+        self._connect_timer: asyncio.TimerHandle | None = None
 
     # -- lifecycle -------------------------------------------------------------
 
@@ -136,6 +168,7 @@ class AtemHub:
             self._log_offline(err)
             return
         self.caps = Capabilities.from_state(self.client.state)
+        self._reset_watch()
         if not stored or Capabilities.from_dict(stored) != self.caps:
             await self._store.async_save(self.caps.to_dict())
         _LOGGER.debug("Connected to %s (%s)", self.host, self.caps.product_name)
@@ -149,6 +182,7 @@ class AtemHub:
     async def async_stop(self) -> None:
         """Close the session and stop reconnecting."""
         self._stopping = True
+        self._cancel_connect_timer()
         if self._flush_handle is not None:
             self._flush_handle.cancel()
             self._flush_handle = None
@@ -195,6 +229,10 @@ class AtemHub:
             self._refresh_snapshot()
         if ("message",) in changes:
             self._handle_message()
+        if ("streaming",) in changes:
+            self._watch_streaming()
+        if ("recording",) in changes:
+            self._watch_recording()
         self._pending |= changes
         if self._flush_handle is None:
             self._flush_handle = self.hass.loop.call_later(UPDATE_BUNDLE_DELAY, self._flush)
@@ -231,6 +269,86 @@ class AtemHub:
             {"entry_id": self.entry.entry_id, "host": self.host, "message": self.message},
         )
 
+    # -- streaming and recording remarks ---------------------------------------
+
+    def _streaming_now(self) -> tuple[str, str | None] | None:
+        raw = self.client.state.streaming
+        return None if raw is None else (streaming_state(raw), streaming_error(raw))
+
+    def _recording_now(self) -> tuple[str, str] | None:
+        raw = self.client.state.recording
+        return None if raw is None else (recording_state(raw), recording_error(raw))
+
+    @callback
+    def _reset_watch(self) -> None:
+        """Take the current state as the baseline: no remarks for what was already so."""
+        self._streaming_seen = self._streaming_now()
+        self._recording_seen = self._recording_now()
+        self._stream_warned = False
+        self._cancel_connect_timer()
+        if self._streaming_seen is not None and self._streaming_seen[0] == "connecting":
+            self._start_connect_timer()
+
+    @callback
+    def _watch_streaming(self) -> None:
+        now = self._streaming_now()
+        before, self._streaming_seen = self._streaming_seen, now
+        if now is None or before is None:
+            return
+        state, error = now
+        if error is not None and error != before[1]:
+            self._stream_warned = True
+            self.async_post_message(f"Streaming error: {error.replace('_', ' ')}")
+        elif before[0] == "streaming" and state == "connecting":
+            self._stream_warned = True
+            self.async_post_message("Streaming connection lost; the switcher keeps reconnecting")
+        elif state == "streaming" and before[0] != "streaming" and self._stream_warned:
+            self._stream_warned = False
+            self.async_post_message("Streaming connected")
+        if state == "connecting":
+            self._start_connect_timer()
+        else:
+            self._cancel_connect_timer()
+        if state == "idle":
+            self._stream_warned = False
+
+    @callback
+    def _start_connect_timer(self) -> None:
+        if self._connect_timer is None:
+            self._connect_timer = self.hass.loop.call_later(
+                STREAM_CONNECT_TIMEOUT, self._still_connecting
+            )
+
+    @callback
+    def _cancel_connect_timer(self) -> None:
+        if self._connect_timer is not None:
+            self._connect_timer.cancel()
+            self._connect_timer = None
+
+    @callback
+    def _still_connecting(self) -> None:
+        self._connect_timer = None
+        now = self._streaming_now()
+        if self.connected and now is not None and now[0] == "connecting":
+            self._stream_warned = True
+            self.async_post_message(
+                f"Streaming is still connecting after {STREAM_CONNECT_TIMEOUT:.0f} s: "
+                "check the stream settings and the network"
+            )
+
+    @callback
+    def _watch_recording(self) -> None:
+        now = self._recording_now()
+        before, self._recording_seen = self._recording_seen, now
+        if now is None or before is None:
+            return
+        state, problem = now
+        busy = ("recording", "stopping")
+        if problem not in ("none", before[1]) and (state in busy or before[0] in busy):
+            text = DISK_PROBLEMS.get(problem, problem)
+            prefix = "Recording" if state == "recording" else "Recording stopped"
+            self.async_post_message(f"{prefix}: {text}")
+
     @callback
     def _refresh_snapshot(self) -> None:
         caps = Capabilities.from_state(self.client.state)
@@ -255,6 +373,8 @@ class AtemHub:
     def _on_disconnect(self, reason: str) -> None:
         if self._stopping:
             return
+        self._cancel_connect_timer()
+        self._streaming_seen = self._recording_seen = None
         _LOGGER.info(
             "Lost connection to ATEM at %s (%s); reconnecting in the background", self.host, reason
         )
@@ -299,6 +419,7 @@ class AtemHub:
         self._offline_logged = False
         self._refused_logged = False
         self.message = READY_MESSAGE
+        self._reset_watch()
         self._refresh_snapshot()
         self._notify_all()
 
