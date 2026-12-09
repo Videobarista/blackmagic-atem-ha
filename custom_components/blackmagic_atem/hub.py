@@ -31,8 +31,10 @@ from .const import (
     DOMAIN,
     EVENT_MIXER_MESSAGE,
     MANUFACTURER,
+    READY_MESSAGE,
     RECONNECT_MAX_DELAY,
     RECONNECT_MIN_DELAY,
+    SECTION_NAMES,
     STORAGE_VERSION,
     UPDATE_BUNDLE_DELAY,
 )
@@ -65,7 +67,7 @@ class AtemHub:
             self.host, self.port, on_change=self._on_change, on_disconnect=self._on_disconnect
         )
         self.caps: Capabilities = Capabilities(product_name=entry.title)
-        self.message: str | None = None
+        self.message: str = READY_MESSAGE
         self.message_time: Any = None
         self.message_count = 0
         self._store: Store[dict[str, Any]] = Store(
@@ -87,15 +89,27 @@ class AtemHub:
         return self.client.connected
 
     @property
-    def device_info(self) -> DeviceInfo:
-        """Device registry entry for this switcher."""
+    def serial(self) -> str | None:
+        """The switcher's own unique id (shown as serial number)."""
+        return self.caps.unique_id or normalize_unique_id(self.entry.unique_id)
+
+    def device_info(self, section: str | None = None) -> DeviceInfo:
+        """The switcher's device, or the sub-device that groups one section."""
+        if section is None:
+            return DeviceInfo(
+                identifiers={(DOMAIN, self.uid)},
+                name=self.entry.title,
+                manufacturer=MANUFACTURER,
+                model=self.caps.product_name,
+                sw_version=f"Protocol {self.caps.protocol}" if self.caps.protocol else None,
+                serial_number=self.serial,
+            )
         return DeviceInfo(
-            identifiers={(DOMAIN, self.uid)},
-            name=self.entry.title,
+            identifiers={(DOMAIN, f"{self.uid}_{section}")},
+            name=f"{self.entry.title} {SECTION_NAMES[section]}",
             manufacturer=MANUFACTURER,
             model=self.caps.product_name,
-            sw_version=f"Protocol {self.caps.protocol}" if self.caps.protocol else None,
-            serial_number=self.caps.unique_id or normalize_unique_id(self.entry.unique_id),
+            via_device=(DOMAIN, self.uid),
         )
 
     async def async_setup(self) -> None:
@@ -276,6 +290,7 @@ class AtemHub:
             _LOGGER.info("Connection to ATEM at %s restored", self.host)
         self._offline_logged = False
         self._refused_logged = False
+        self.message = READY_MESSAGE
         self._refresh_snapshot()
         self._notify_all()
 

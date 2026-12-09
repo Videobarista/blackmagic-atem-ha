@@ -19,6 +19,8 @@ SECTION_AUDIO = "audio"
 SECTION_MEDIA = "media"
 ALL_SECTIONS = [SECTION_SWITCHING, SECTION_AUDIO, SECTION_MEDIA]
 DEFAULT_SECTIONS = [SECTION_SWITCHING]
+# Each section gets its own (sub)device, so Home Assistant groups its entities.
+SECTION_NAMES = {SECTION_SWITCHING: "Switching", SECTION_AUDIO: "Audio", SECTION_MEDIA: "Media"}
 
 # Reconnect back-off while a switcher is off or unreachable (seconds).
 RECONNECT_MIN_DELAY = 2.0
@@ -29,6 +31,9 @@ RECONNECT_MAX_DELAY = 60.0
 UPDATE_BUNDLE_DELAY = 0.05
 
 STORAGE_VERSION = 1
+
+# Mixer message entity state until the switcher says something.
+READY_MESSAGE = "Ready"
 
 # Fired for every message ("Warn") the switcher sends.
 EVENT_MIXER_MESSAGE = f"{DOMAIN}_mixer_message"

@@ -45,17 +45,20 @@ report per-output source lists, so the dropdowns then fall back to a list based 
 ## Features
 
 All entities are created from what your switcher reports, so a 1 M/E Mini and
-a 4 M/E Constellation each get exactly their own set.
+a 4 M/E Constellation each get exactly their own set. Each section gets its own
+sub-device (for example *ATEM Mini Extreme Switching*, *... Audio*, *... Media*),
+linked to the switcher's device, so Home Assistant shows the entities grouped per
+section instead of one long list.
 
 **Always**
 - **Connection** (binary sensor): stays available, off when the switcher is unreachable.
 - **Model** (sensor): product name, plus protocol version and audio mixer type as attributes.
 - **Power supply** (binary sensor): one per power input; two on models with dual supplies.
 - **Video mode** (sensor), for example `1080p25`.
-- **Mixer message** (sensor): the switcher's own remarks, see [Mixer messages](#mixer-messages).
+- **Mixer message** (sensor): the switcher's own remarks, see [Mixer messages](#mixer-messages). Shows *Ready* after start-up and after reconnecting.
 - **IP address** (sensor): the address in use, with the port and the switcher's unique id as attributes. The unique id is also shown as the device's serial number.
 - On models that stream or record:
-  - **On air** (switch) starts and stops streaming with the stream settings stored in the switcher (set them up in ATEM Software Control); **Streaming** (sensor): idle, connecting, streaming or stopping.
+  - **On air (streaming)** (switch) starts and stops streaming with the stream settings stored in the switcher (set them up in ATEM Software Control); **Streaming** (sensor): idle, connecting, streaming or stopping.
   - **Record** (switch) starts and stops recording; **Recording** (sensor): idle, recording or stopping, with the disk situation (`disk_status`: none, no_media, media_full, media_unformatted, ...) and the connected disks as attributes; **Recording time left** (sensor, minutes).
 
 **Switching section**
@@ -139,15 +142,15 @@ type: vertical-stack
 cards:
   - type: entities
     entities:
-      - select.atem_mini_extreme_me1_program
-      - select.atem_mini_extreme_me1_preview
-      - switch.atem_mini_extreme_me1_fade_to_black
+      - select.atem_mini_extreme_switching_me1_program
+      - select.atem_mini_extreme_switching_me1_preview
+      - switch.atem_mini_extreme_switching_me1_fade_to_black
   - type: horizontal-stack
     cards:
       - type: button
-        entity: button.atem_mini_extreme_me1_cut
+        entity: button.atem_mini_extreme_switching_me1_cut
       - type: button
-        entity: button.atem_mini_extreme_me1_auto
+        entity: button.atem_mini_extreme_switching_me1_auto
   - type: tile
     entity: sensor.atem_mini_extreme_mixer_message
 ```
@@ -157,9 +160,9 @@ cards:
 type: entities
 title: Outputs
 entities:
-  - select.atem_mini_extreme_aux_01
-  - select.atem_mini_extreme_aux_02
-  - select.atem_mini_extreme_aux_03
+  - select.atem_mini_extreme_switching_aux_01
+  - select.atem_mini_extreme_switching_aux_02
+  - select.atem_mini_extreme_switching_aux_03
 ```
 
 ## How it works

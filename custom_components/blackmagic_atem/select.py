@@ -50,6 +50,8 @@ async def async_setup_entry(
 class AtemSourceSelect(AtemEntity, SelectEntity):
     """A dropdown of sources for one output."""
 
+    _section = SECTION_SWITCHING
+
     def _source_ids(self) -> list[int]:
         raise NotImplementedError
 
@@ -154,6 +156,8 @@ class MultiviewSelect(AtemSourceSelect):
 class AudioMixSelect(AtemEntity, SelectEntity):
     """Audio channel off, on or audio follow video (AFV)."""
 
+    _section = SECTION_AUDIO
+
     _attr_icon = "mdi:volume-source"
     _attr_translation_key = "audio_mix"
 
@@ -194,6 +198,8 @@ class AudioMixSelect(AtemEntity, SelectEntity):
 
 class MediaPlayerSelect(AtemEntity, SelectEntity):
     """What a media player holds: a still or a clip from the media pool."""
+
+    _section = SECTION_MEDIA
 
     _attr_icon = "mdi:image-multiple"
 

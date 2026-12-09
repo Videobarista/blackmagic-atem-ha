@@ -41,6 +41,8 @@ async def async_setup_entry(
 class FadeToBlackSwitch(AtemEntity, SwitchEntity):
     """On = the M/E is (fading to) black."""
 
+    _section = SECTION_SWITCHING
+
     _attr_icon = "mdi:television-off"
 
     def __init__(self, hub: AtemHub, me: int) -> None:
@@ -67,6 +69,8 @@ class FadeToBlackSwitch(AtemEntity, SwitchEntity):
 class KeyerSwitch(AtemEntity, SwitchEntity):
     """An upstream keyer on air."""
 
+    _section = SECTION_SWITCHING
+
     _attr_icon = "mdi:layers"
 
     def __init__(self, hub: AtemHub, me: int, keyer: int) -> None:
@@ -91,6 +95,8 @@ class KeyerSwitch(AtemEntity, SwitchEntity):
 
 class DskSwitch(AtemEntity, SwitchEntity):
     """A downstream keyer on air."""
+
+    _section = SECTION_SWITCHING
 
     _attr_icon = "mdi:layers-outline"
 
@@ -119,7 +125,7 @@ class StreamingSwitch(AtemEntity, SwitchEntity):
     _attr_icon = "mdi:broadcast"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "streaming_switch", "On air")
+        super().__init__(hub, "streaming_switch", "On air (streaming)")
         self._listen = (("streaming",),)
 
     @property

@@ -22,12 +22,14 @@ class AtemEntity(Entity):
     _attr_should_poll = False
     # Hub change keys this entity listens to (the connection is always added).
     _listen: tuple[tuple[Any, ...], ...] = ()
+    # Section (sub-device) the entity belongs to; None = the switcher itself.
+    _section: str | None = None
 
     def __init__(self, hub: AtemHub, key: str, name: str) -> None:
         self.hub = hub
         self._attr_unique_id = f"{hub.uid}_{key}"
         self._attr_name = name
-        self._attr_device_info = hub.device_info
+        self._attr_device_info = hub.device_info(self._section)
 
     @property
     def available(self) -> bool:

@@ -116,8 +116,8 @@ class MixerMessageSensor(AtemEntity, SensorEntity):
         self._listen = (("message",),)
 
     @property
-    def native_value(self) -> str | None:
-        """The last message text."""
+    def native_value(self) -> str:
+        """The last message text; "Ready" after start-up and after reconnecting."""
         return self.hub.message
 
     @property
@@ -132,6 +132,8 @@ class MixerMessageSensor(AtemEntity, SensorEntity):
 
 class MacroRunningSensor(AtemEntity, SensorEntity):
     """Name of the running macro, or idle."""
+
+    _section = SECTION_SWITCHING
 
     _attr_icon = "mdi:script-text-play-outline"
 
@@ -150,6 +152,8 @@ class MacroRunningSensor(AtemEntity, SensorEntity):
 
 class TransitionStyleSensor(AtemEntity, SensorEntity):
     """Transition style of an M/E (mix, dip, wipe, DVE, stinger)."""
+
+    _section = SECTION_SWITCHING
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [*TRANSITION_STYLES.values(), "unknown"]
@@ -170,6 +174,8 @@ class TransitionStyleSensor(AtemEntity, SensorEntity):
 
 class NextTransitionSensor(AtemEntity, SensorEntity):
     """What Cut and Auto take on an M/E: background and/or keyers."""
+
+    _section = SECTION_SWITCHING
 
     _attr_icon = "mdi:layers-triple"
 
@@ -291,4 +297,4 @@ class AddressSensor(AtemEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Port and the switcher's unique id."""
-        return {"port": self.hub.port, "unique_id": self.hub.device_info.get("serial_number")}
+        return {"port": self.hub.port, "unique_id": self.hub.serial}

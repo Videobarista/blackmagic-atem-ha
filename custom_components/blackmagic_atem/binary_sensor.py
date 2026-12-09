@@ -74,6 +74,8 @@ class PowerSupplySensor(AtemEntity, BinarySensorEntity):
 class InTransitionSensor(AtemEntity, BinarySensorEntity):
     """An M/E is running a transition (auto, or the T-bar moved)."""
 
+    _section = SECTION_SWITCHING
+
     _attr_device_class = BinarySensorDeviceClass.RUNNING
     _attr_icon = "mdi:transition-masked"
 

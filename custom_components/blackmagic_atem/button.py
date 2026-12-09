@@ -47,6 +47,8 @@ async def async_setup_entry(
 class MeButton(AtemEntity, ButtonEntity):
     """Cut or Auto on an M/E (follows its next-transition selection)."""
 
+    _section = SECTION_SWITCHING
+
     def __init__(self, hub: AtemHub, me: int, action: str) -> None:
         super().__init__(hub, f"me{me + 1}_{action}", f"ME{me + 1} {action.capitalize()}")
         self._me = me
@@ -63,6 +65,8 @@ class MeButton(AtemEntity, ButtonEntity):
 
 class MacroButton(AtemEntity, ButtonEntity):
     """Run one macro; named after the macro, follows renames."""
+
+    _section = SECTION_SWITCHING
 
     _attr_icon = "mdi:script-text-play"
 
@@ -91,6 +95,8 @@ class MacroButton(AtemEntity, ButtonEntity):
 
 class MacroStopButton(AtemEntity, ButtonEntity):
     """Stop the running macro."""
+
+    _section = SECTION_SWITCHING
 
     _attr_icon = "mdi:stop"
 

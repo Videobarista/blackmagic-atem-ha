@@ -179,6 +179,7 @@ async def test_commands(hass: HomeAssistant, mock_config_entry: MockConfigEntry)
 async def test_mixer_message(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
     """A Warn text becomes the mixer message entity and an event, not a log error."""
     client = await setup(hass, mock_config_entry)
+    assert hass.states.get(entity_id(hass, "sensor", "mixer_message")).state == "Ready"
     events = async_capture_events(hass, EVENT_MIXER_MESSAGE)
     client.push("Warn", b"DVE unavailable\0\0\0")
     await flush(hass)
@@ -234,11 +235,13 @@ async def test_disconnect_and_reconnect(
     # The model is known from the snapshot.
     assert hass.states.get(entity_id(hass, "sensor", "model")).state == "ATEM Mini Extreme"
 
+    client.push("Warn", b"DVE unavailable")
     FakeClient.reachable = True
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
     await hass.async_block_till_done()
     assert client.connected
     assert hass.states.get(program).state == "Input 1"
+    assert hass.states.get(entity_id(hass, "sensor", "mixer_message")).state == "Ready"
 
 
 async def test_setup_while_switcher_is_off(
@@ -330,6 +333,19 @@ async def test_options_change_reloads(
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert registry.async_get_entity_id("select", DOMAIN, f"{MINI_UID}_media_player1")
 
+    # Switching a section off removes its sub-device and entities.
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {CONF_SECTIONS: ["media"]})
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("select", DOMAIN, f"{MINI_UID}_me1_program") is None
+    from homeassistant.helpers import device_registry as dr
+
+    names = {
+        d.name
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), mock_config_entry.entry_id)
+    }
+    assert names == {"ATEM Mini Extreme", "ATEM Mini Extreme Media"}
+
 
 async def test_send_while_disconnected(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry
@@ -414,7 +430,11 @@ async def test_streaming_recording_and_address(
     from homeassistant.helpers import device_registry as dr
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), mock_config_entry.entry_id)
-    assert devices[0].serial_number == MINI_UID
+    main = next(d for d in devices if (DOMAIN, MINI_UID) in d.identifiers)
+    assert main.serial_number == MINI_UID
+    switching = next(d for d in devices if (DOMAIN, f"{MINI_UID}_switching") in d.identifiers)
+    assert switching.name == "ATEM Mini Extreme Switching"
+    assert switching.via_device_id == main.id
 
     for service, key, expected in (
         ("turn_on", "streaming_switch", commands.streaming(True)),
