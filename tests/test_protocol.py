@@ -473,3 +473,68 @@ def test_transition_style_command() -> None:
     assert commands.transition_style(1, 2) == build_command("CTTp", bytes([1, 1, 2, 0]))
     with pytest.raises(ValueError):
         commands.transition_style(0, 5)
+
+
+def test_audio_controls_from_captures() -> None:
+    """Fairlight fader, gain, balance, EQ, delay and dynamics; classic gain and balance."""
+    state = state_from_capture("mini_extreme")
+    left = state.fairlight_sources[(1, -256)]
+    assert (left.fader, left.gain, left.balance, left.eq_enabled, left.max_delay) == (
+        0,
+        0,
+        0,
+        True,
+        0,
+    )
+    right = state.fairlight_sources[(1, -255)]
+    assert (right.fader, right.gain, right.balance) == (-480, 66, -1150)
+    assert state.fairlight_sources[(2, -65280)].max_delay == 1
+    assert state.fairlight_dynamics[(1, -256)] == {"compressor": True, "limiter": True}
+    assert state.stream_duration == 0
+    studio = state_from_capture("production_studio_4k")
+    assert (studio.classic_audio[2].gain, studio.classic_audio[2].balance) == (15327, -900)
+    assert state.apply("SRST", bytes([1, 2, 3, 0, 0])) == {("stream_duration",)}
+    assert state.stream_duration == 3723
+
+
+def test_audio_commands() -> None:
+    """Bytes as the Mini Extreme and the 2 M/E Production Studio 4K accepted them."""
+    data = bytearray(48)
+    struct.pack_into(">HH", data, 0, 0x80, 1)
+    struct.pack_into(">q", data, 8, -256)
+    struct.pack_into(">i", data, 40, -1000)
+    assert commands.fairlight_source(1, -256, fader=-1000) == build_command("CFSP", bytes(data))
+    combined = commands.fairlight_source(2, -65280, gain=-300, balance=2000, eq=False, delay=1)
+    assert struct.unpack_from(">H", combined, 8)[0] == 0x01 | 0x02 | 0x08 | 0x40
+    compressor = bytearray(40)
+    compressor[0] = 1
+    struct.pack_into(">H", compressor, 2, 1)
+    struct.pack_into(">q", compressor, 8, -256)
+    compressor[16] = 1
+    assert commands.fairlight_dynamics(1, -256, "compressor", True) == build_command(
+        "CICP", bytes(compressor)
+    )
+    assert len(commands.fairlight_dynamics(1, -256, "limiter", False)) == 8 + 36
+    cami = bytes([2, 0, 0, 1, 0, 0, 0x40, 0, 0, 0, 0, 0])
+    assert commands.classic_audio(1, gain=16384) == build_command("CAMI", cami)
+    cami = bytes([4, 0, 0, 1, 0, 0, 0, 0, 0x07, 0xD0, 0, 0])
+    assert commands.classic_audio(1, balance=2000) == build_command("CAMI", cami)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: commands.fairlight_source(1, -256),
+        lambda: commands.fairlight_source(1, -256, fader=1001),
+        lambda: commands.fairlight_source(1, -256, gain=-10001),
+        lambda: commands.fairlight_source(1, -256, balance=10001),
+        lambda: commands.fairlight_source(1, 2**63, eq=True),
+        lambda: commands.fairlight_dynamics(1, -256, "expander", True),
+        lambda: commands.classic_audio(1),
+        lambda: commands.classic_audio(1, gain=70000),
+    ],
+)
+def test_audio_commands_validate(call) -> None:
+    """Out-of-range audio values never reach the wire."""
+    with pytest.raises(ValueError):
+        call()

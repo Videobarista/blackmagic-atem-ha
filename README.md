@@ -26,10 +26,11 @@ no extra Python packages, no cloud.
 
 ## Status
 
-Version 0.3 covers **Switching** (with transition and fade to black rates),
-**Media** (media player contents), **Audio** (on/off and audio follow video per
-input, classic and Fairlight), **Camera** control (per chosen camera, shading
-optional) and **on air/record** with their status and the stream bitrate.
+Version 1.0 covers **Switching** (with transition style and rates), **Media**
+(media player contents), **Audio** (on/off/AFV, fader, pan, and for Fairlight
+input gain, delay, EQ, compressor and limiter), **Camera** control (per chosen
+camera, shading optional) and **on air/record** with their status, the stream
+bitrate and the stream start time.
 
 Tested on real hardware:
 
@@ -67,6 +68,7 @@ the device page, which sorts by name, lists each section's entities together.
 - On models that stream or record:
   - **On air (streaming)** (switch) starts and stops streaming with the stream settings stored in the switcher (set them up in ATEM Software Control); **Streaming** (sensor): idle, connecting, streaming or stopping.
   - **Stream bitrate** (sensor, Mbit/s) and **Stream cache used** (sensor, %) while streaming; zero otherwise.
+  - **Streaming since** (sensor, timestamp): when the current stream went on air. Dashboards show it as the running duration ("12 minutes ago"); unknown while not streaming.
   - **Record** (switch) starts and stops recording; **Recording** (sensor): idle, recording or stopping, with the disk situation (`disk_status`: none, no_media, media_full, media_unformatted, ...) and the connected disks as attributes; **Recording time left** (sensor, minutes).
 
 **Switching section**
@@ -84,6 +86,9 @@ the device page, which sorts by name, lists each section's entities together.
 
 **Audio section** (off by default)
 - **Audio *input*** (selects): off, on or AFV (audio follow video) per audio input, for the classic audio mixer and for Fairlight. Inputs that cannot follow video (microphone, XLR, RCA) only offer off and on. A Fairlight input split into dual mono gets one entity per side (L and R).
+- **Audio *input* Fader** (number, dB) and **Audio *input* Pan** (number, -100 % left to +100 % right), for classic and Fairlight.
+- Fairlight only: **Audio *input* Gain** (input gain, dB), **Audio *input* Delay** (frames, only on inputs that have a delay), and **Audio *input* EQ**, **Compressor** and **Limiter** (switches, on/off). The classic audio mixer has no EQ or dynamics.
+- Audio levels (meters) are not available: the switcher only sends them on request at a high rate, which does not fit Home Assistant.
 
 **Media section** (off by default)
 - **Media player *n*** (selects): which still or clip from the media pool the media player holds.

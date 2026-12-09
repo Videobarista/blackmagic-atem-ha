@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable
+from datetime import timedelta
 import logging
 from typing import Any
 
@@ -124,6 +125,8 @@ class AtemHub:
         self._recording_seen: tuple[str, str] | None = None
         self._stream_warned = False
         self._connect_timer: asyncio.TimerHandle | None = None
+        # When the current stream went on air (None while not streaming).
+        self.stream_started: Any = None
 
     # -- lifecycle -------------------------------------------------------------
 
@@ -296,6 +299,11 @@ class AtemHub:
         self._streaming_seen = self._streaming_now()
         self._recording_seen = self._recording_now()
         self._stream_warned = False
+        self.stream_started = None
+        if self._streaming_seen is not None and self._streaming_seen[0] == "streaming":
+            # Already on air: the switcher's own duration tells since when.
+            elapsed = self.client.state.stream_duration or 0
+            self.stream_started = dt_util.utcnow() - timedelta(seconds=elapsed)
         self._cancel_connect_timer()
         if self._streaming_seen is not None and self._streaming_seen[0] == "connecting":
             self._start_connect_timer()
@@ -307,6 +315,10 @@ class AtemHub:
         if now is None or before is None:
             return
         state, error = now
+        if state == "streaming" and before[0] != "streaming":
+            self.stream_started = dt_util.utcnow()
+        elif state != "streaming":
+            self.stream_started = None
         if error is not None and error != before[1]:
             self._stream_warned = True
             self.async_post_message(f"Streaming error: {error.replace('_', ' ')}")

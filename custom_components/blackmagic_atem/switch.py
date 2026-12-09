@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
 from .atem import commands, recording_error, recording_state, streaming_error, streaming_state
-from .const import SECTION_SWITCHING
+from .const import SECTION_AUDIO, SECTION_SWITCHING
 from .entity import AtemEntity
 from .hub import DISK_PROBLEMS, AtemHub
 
@@ -36,6 +36,13 @@ async def async_setup_entry(
             entities.append(FadeToBlackSwitch(hub, me))
             entities.extend(KeyerSwitch(hub, me, keyer) for keyer in range(caps.keyers.get(me, 0)))
         entities.extend(DskSwitch(hub, dsk) for dsk in range(caps.dsks))
+    if SECTION_AUDIO in hub.sections:
+        for channel in hub.caps.audio:
+            if channel["kind"] == "fairlight":
+                entities.extend(
+                    AudioProcessingSwitch(hub, channel, what)
+                    for what in ("eq", "compressor", "limiter")
+                )
     async_add_entities(entities)
 
 
@@ -178,6 +185,54 @@ class RecordingSwitch(AtemEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop recording."""
         await self.hub.async_send(commands.recording(False))
+
+
+class AudioProcessingSwitch(AtemEntity, SwitchEntity):
+    """EQ, compressor or limiter of a Fairlight channel on or off."""
+
+    _section = SECTION_AUDIO
+
+    _NAMES = {"eq": "EQ", "compressor": "Compressor", "limiter": "Limiter"}
+    _ICONS = {
+        "eq": "mdi:equalizer",
+        "compressor": "mdi:arrow-collapse-vertical",
+        "limiter": "mdi:format-vertical-align-top",
+    }
+
+    def __init__(self, hub: AtemHub, channel: dict[str, Any], what: str) -> None:
+        super().__init__(
+            hub, f"{channel['key']}_{what}", f"Audio {channel['label']} {self._NAMES[what]}"
+        )
+        self._what = what
+        self._index = channel["index"]
+        self._source = channel["source"]
+        self._attr_icon = self._ICONS[what]
+        self._listen = (("audio", self._index, self._source),)
+
+    @property
+    def is_on(self) -> bool | None:
+        """True when the processing is on."""
+        state = self.hub.client.state
+        key = (self._index, self._source)
+        if self._what == "eq":
+            source = state.fairlight_sources.get(key)
+            return None if source is None else source.eq_enabled
+        return state.fairlight_dynamics.get(key, {}).get(self._what)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Switch it on."""
+        await self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Switch it off."""
+        await self._set(False)
+
+    async def _set(self, on: bool) -> None:
+        if self._what == "eq":
+            command = commands.fairlight_source(self._index, self._source, eq=on)
+        else:
+            command = commands.fairlight_dynamics(self._index, self._source, self._what, on)
+        await self.hub.async_send(command)
 
 
 # How long the switcher gets to confirm a start before we say it did not.

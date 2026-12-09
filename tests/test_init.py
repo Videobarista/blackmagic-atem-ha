@@ -856,3 +856,116 @@ async def test_transition_style_select(
     client.push("TrSS", bytes([0, 4, 1, 4, 1]))
     await flush(hass)
     assert hass.states.get(style).state == "unknown"
+
+
+async def test_audio_controls_fairlight(hass: HomeAssistant) -> None:
+    """Fader, pan, gain, delay, EQ, compressor and limiter per Fairlight channel."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ATEM Mini Extreme",
+        data={"host": "192.0.2.10", "port": 9910},
+        options={CONF_SECTIONS: ["audio"]},
+        unique_id=MINI_UID,
+    )
+    client = await setup(hass, entry)
+
+    def state(platform: str, key: str) -> str:
+        return hass.states.get(entity_id(hass, platform, key)).state
+
+    assert state("number", "audio_1_255_fader") == "-4.8"
+    assert state("number", "audio_1_255_gain") == "0.66"
+    assert state("number", "audio_1_255_pan") == "-12"
+    assert state("number", "audio_2_65280_delay") == "0"
+    assert state("switch", "audio_1_256_eq") == STATE_ON
+    assert state("switch", "audio_1_256_compressor") == STATE_ON
+    assert state("switch", "audio_1_255_limiter") == STATE_OFF
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("number", DOMAIN, f"{MINI_UID}_audio_1_256_delay") is None
+
+    for key, value, expected in (
+        ("audio_1_256_fader", -10, commands.fairlight_source(1, -256, fader=-1000)),
+        ("audio_1_256_gain", 3.5, commands.fairlight_source(1, -256, gain=350)),
+        ("audio_1_256_pan", -40, commands.fairlight_source(1, -256, balance=-4000)),
+        ("audio_2_65280_delay", 1, commands.fairlight_source(2, -65280, delay=1)),
+    ):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entity_id(hass, "number", key), "value": value},
+            blocking=True,
+        )
+        assert client.sent[-1] == expected
+    for key, service, expected in (
+        ("audio_1_256_eq", "turn_off", commands.fairlight_source(1, -256, eq=False)),
+        (
+            "audio_1_255_compressor",
+            "turn_on",
+            commands.fairlight_dynamics(1, -255, "compressor", True),
+        ),
+        ("audio_1_256_limiter", "turn_off", commands.fairlight_dynamics(1, -256, "limiter", False)),
+    ):
+        await hass.services.async_call(
+            "switch", service, {"entity_id": entity_id(hass, "switch", key)}, blocking=True
+        )
+        assert client.sent[-1] == expected
+
+
+async def test_audio_controls_classic(hass: HomeAssistant) -> None:
+    """Classic audio: fader in dB and pan."""
+    FakeClient.capture = "production_studio_4k"
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ATEM 2 M/E",
+        data={"host": "192.0.2.10", "port": 9910},
+        options={CONF_SECTIONS: ["audio"]},
+        unique_id=MINI_UID,
+    )
+    client = await setup(hass, entry)
+    assert hass.states.get(entity_id(hass, "number", "audio_1_fader")).state == "0.0"
+    assert hass.states.get(entity_id(hass, "number", "audio_2_fader")).state == "-6.6"
+    assert hass.states.get(entity_id(hass, "number", "audio_1_pan")).state == "13"
+    for key, value, expected in (
+        ("audio_1_fader", -6, commands.classic_audio(1, gain=16423)),
+        ("audio_1_fader", -60, commands.classic_audio(1, gain=0)),
+        ("audio_1_pan", 20, commands.classic_audio(1, balance=2000)),
+    ):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entity_id(hass, "number", key), "value": value},
+            blocking=True,
+        )
+        assert client.sent[-1] == expected
+    client.state.classic_audio[1].gain = 0
+    client.push("AMIP", bytes([0, 3]) + bytes(14))
+    await flush(hass)
+    entry.runtime_data._notify_all()
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id(hass, "number", "audio_1_fader")).state == "-60.0"
+    client.state.classic_audio[1].gain = None
+    entry.runtime_data._notify_all()
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id(hass, "number", "audio_1_fader")).state == "unknown"
+
+
+async def test_streaming_since(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
+    """The stream's start time; after a reconnect it comes from the switcher's duration."""
+    client = await setup(hass, mock_config_entry)
+    since = entity_id(hass, "sensor", "stream_started")
+    assert hass.states.get(since).state == "unknown"
+    client.push("StRS", struct.pack(">HH", 0x0004, 0))
+    await flush(hass)
+    started = dt_util.parse_datetime(hass.states.get(since).state)
+    assert abs((dt_util.utcnow() - started).total_seconds()) < 5
+    client.push("StRS", struct.pack(">HH", 0x0001, 0))
+    await flush(hass)
+    assert hass.states.get(since).state == "unknown"
+    # Reconnecting during a stream that has run for an hour.
+    client.state.streaming = 0x0004
+    client.state.stream_duration = 3600
+    entry_hub = mock_config_entry.runtime_data
+    entry_hub._reset_watch()
+    entry_hub._notify_all()
+    await hass.async_block_till_done()
+    started = dt_util.parse_datetime(hass.states.get(since).state)
+    assert 3590 < (dt_util.utcnow() - started).total_seconds() < 3610

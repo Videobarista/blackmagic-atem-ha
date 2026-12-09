@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberMode
@@ -11,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AtemConfigEntry
 from .atem import TRANSITION_STYLES, commands, frame_rate
 from .camera import CAMERA_VALUES, CameraValue, current_values
-from .const import SECTION_CAMERA, SECTION_SWITCHING
+from .const import SECTION_AUDIO, SECTION_CAMERA, SECTION_SWITCHING
 from .entity import AtemEntity, camera_label
 from .hub import AtemHub
 
@@ -33,6 +34,14 @@ async def async_setup_entry(
         for me in range(hub.caps.mix_effects):
             entities.append(TransitionRateNumber(hub, me))
             entities.append(FadeToBlackRateNumber(hub, me))
+    if SECTION_AUDIO in hub.sections:
+        for channel in hub.caps.audio:
+            entities.append(AudioNumber(hub, channel, "fader"))
+            entities.append(AudioNumber(hub, channel, "pan"))
+            if channel["kind"] == "fairlight":
+                entities.append(AudioNumber(hub, channel, "gain"))
+                if channel.get("max_delay"):
+                    entities.append(AudioNumber(hub, channel, "delay"))
     for camera in hub.cameras:
         entities.extend(
             CameraNumber(hub, camera, value)
@@ -166,3 +175,106 @@ class CameraNumber(AtemEntity, NumberEntity):
                 self._camera, spec.category, spec.parameter, spec.kind, tuple(values)
             )
         )
+
+
+# Classic audio fader: raw 32768 = 0 dB; below -60 dB counts as off (raw 0).
+_CLASSIC_FLOOR_DB = -60.0
+
+
+def _classic_db(raw: int) -> float:
+    return _CLASSIC_FLOOR_DB if raw <= 0 else max(_CLASSIC_FLOOR_DB, 20 * math.log10(raw / 32768))
+
+
+def _classic_raw(db: float) -> int:
+    if db <= _CLASSIC_FLOOR_DB:
+        return 0
+    return min(commands.CLASSIC_GAIN_MAX, round(32768 * 10 ** (db / 20)))
+
+
+class AudioNumber(AtemEntity, NumberEntity):
+    """Fader, pan, input gain or delay of an audio channel (classic or Fairlight)."""
+
+    _section = SECTION_AUDIO
+
+    _NAMES = {"fader": "Fader", "pan": "Pan", "gain": "Gain", "delay": "Delay"}
+    _ICONS = {
+        "fader": "mdi:tune-vertical-variant",
+        "pan": "mdi:pan-horizontal",
+        "gain": "mdi:knob",
+        "delay": "mdi:timer-sand",
+    }
+
+    def __init__(self, hub: AtemHub, channel: dict[str, Any], what: str) -> None:
+        super().__init__(
+            hub, f"{channel['key']}_{what}", f"Audio {channel['label']} {self._NAMES[what]}"
+        )
+        self._what = what
+        self._kind = channel["kind"]
+        self._index = channel["index"]
+        self._source = channel["source"]
+        self._attr_icon = self._ICONS[what]
+        self._attr_mode = NumberMode.BOX
+        if self._kind == "classic":
+            self._listen = (("audio", self._index),)
+        else:
+            self._listen = (("audio", self._index, self._source),)
+        if what == "fader":
+            low = _CLASSIC_FLOOR_DB if self._kind == "classic" else -100.0
+            high = 6.0 if self._kind == "classic" else 10.0
+            self._attr_native_min_value, self._attr_native_max_value = low, high
+            self._attr_native_step = 0.1
+            self._attr_native_unit_of_measurement = "dB"
+            self._attr_mode = NumberMode.SLIDER
+        elif what == "gain":
+            self._attr_native_min_value, self._attr_native_max_value = -100.0, 6.0
+            self._attr_native_step = 0.1
+            self._attr_native_unit_of_measurement = "dB"
+        elif what == "pan":
+            # -100 % is fully left, +100 % fully right.
+            self._attr_native_min_value, self._attr_native_max_value = -100, 100
+            self._attr_native_step = 1
+            self._attr_native_unit_of_measurement = "%"
+            self._attr_mode = NumberMode.SLIDER
+        else:
+            self._attr_native_min_value = 0
+            self._attr_native_max_value = channel.get("max_delay") or 0
+            self._attr_native_step = 1
+            self._attr_native_unit_of_measurement = "frames"
+
+    @property
+    def native_value(self) -> float | None:
+        """The current value as the switcher reports it."""
+        state = self.hub.client.state
+        if self._kind == "classic":
+            audio = state.classic_audio.get(self._index)
+            if audio is None or audio.gain is None or audio.balance is None:
+                return None
+            if self._what == "fader":
+                return round(_classic_db(audio.gain), 1)
+            return round(audio.balance / 100)
+        source = state.fairlight_sources.get((self._index, self._source))
+        if source is None:
+            return None
+        return {
+            "fader": source.fader / 100,
+            "gain": source.gain / 100,
+            "pan": round(source.balance / 100),
+            "delay": source.delay,
+        }[self._what]
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Send only this value; the rest of the channel stays as it is."""
+        if self._kind == "classic":
+            if self._what == "fader":
+                command = commands.classic_audio(self._index, gain=_classic_raw(value))
+            else:
+                command = commands.classic_audio(self._index, balance=round(value * 100))
+        else:
+            fields = {
+                "fader": {"fader": round(value * 100)},
+                "gain": {"gain": round(value * 100)},
+                "pan": {"balance": round(value * 100)},
+                "delay": {"delay": int(value)},
+            }[self._what]
+            command = commands.fairlight_source(self._index, self._source, **fields)
+        await self.hub.async_send(command)

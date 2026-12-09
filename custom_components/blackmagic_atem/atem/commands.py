@@ -242,3 +242,88 @@ def transition_style(me: int, style: int) -> bytes:
     style = _index(style, 5, "transition style")
     # Field mask 1 = style; the next-transition selection is left alone.
     return build_command("CTTp", bytes([1, me, style, 0]))
+
+
+FAIRLIGHT_FADER_RANGE = (-10000, 1000)  # dB * 100
+FAIRLIGHT_GAIN_RANGE = (-10000, 600)  # dB * 100
+BALANCE_RANGE = (-10000, 10000)
+CLASSIC_GAIN_MAX = 65381  # +6 dB
+
+
+def _in(value: int, limits: tuple[int, int], what: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not limits[0] <= value <= limits[1]:
+        raise ValueError(f"{what} out of range: {value!r}")
+    return value
+
+
+def fairlight_source(
+    index: int,
+    source: int,
+    *,
+    fader: int | None = None,
+    gain: int | None = None,
+    balance: int | None = None,
+    eq: bool | None = None,
+    delay: int | None = None,
+) -> bytes:
+    """Set fader, input gain (dB * 100), balance, EQ on/off or delay (frames) of a source.
+
+    Only the given values change (field mask), as on the Mini Extreme.
+    """
+    if not -(2**63) <= source < 2**63:
+        raise ValueError(f"source out of range: {source!r}")
+    data = bytearray(48)
+    mask = 0
+    if delay is not None:
+        mask |= 0x01
+        data[16] = _in(delay, (0, 255), "delay")
+    if gain is not None:
+        mask |= 0x02
+        struct.pack_into(">i", data, 20, _in(gain, FAIRLIGHT_GAIN_RANGE, "gain"))
+    if eq is not None:
+        mask |= 0x08
+        data[26] = 1 if eq else 0
+    if balance is not None:
+        mask |= 0x40
+        struct.pack_into(">h", data, 36, _in(balance, BALANCE_RANGE, "balance"))
+    if fader is not None:
+        mask |= 0x80
+        struct.pack_into(">i", data, 40, _in(fader, FAIRLIGHT_FADER_RANGE, "fader"))
+    if not mask:
+        raise ValueError("nothing to set")
+    struct.pack_into(">HH", data, 0, mask, _index(index, 0x10000, "audio input"))
+    struct.pack_into(">q", data, 8, source)
+    return build_command("CFSP", bytes(data))
+
+
+def fairlight_dynamics(index: int, source: int, kind: str, enabled: bool) -> bytes:
+    """Switch the compressor or the limiter of a Fairlight source on or off."""
+    if not -(2**63) <= source < 2**63:
+        raise ValueError(f"source out of range: {source!r}")
+    names = {"compressor": ("CICP", 40), "limiter": ("CILP", 36)}
+    if kind not in names:
+        raise ValueError(f"unknown dynamics: {kind!r}")
+    name, size = names[kind]
+    data = bytearray(size)
+    data[0] = 1  # field mask: enabled
+    struct.pack_into(">H", data, 2, _index(index, 0x10000, "audio input"))
+    struct.pack_into(">q", data, 8, source)
+    data[16] = 1 if enabled else 0
+    return build_command(name, bytes(data))
+
+
+def classic_audio(index: int, *, gain: int | None = None, balance: int | None = None) -> bytes:
+    """Classic audio: fader gain (raw, 32768 = 0 dB) and/or balance (-10000..10000)."""
+    data = bytearray(12)
+    mask = 0
+    if gain is not None:
+        mask |= 0x02
+        struct.pack_into(">H", data, 6, _in(gain, (0, CLASSIC_GAIN_MAX), "gain"))
+    if balance is not None:
+        mask |= 0x04
+        struct.pack_into(">h", data, 8, _in(balance, BALANCE_RANGE, "balance"))
+    if not mask:
+        raise ValueError("nothing to set")
+    data[0] = mask
+    struct.pack_into(">H", data, 2, _index(index, 0x10000, "audio input"))
+    return build_command("CAMI", bytes(data))

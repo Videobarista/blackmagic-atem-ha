@@ -44,6 +44,7 @@ async def async_setup_entry(
     if caps.has_streaming:
         entities.append(StreamingSensor(hub))
         entities.append(StreamBitrateSensor(hub))
+        entities.append(StreamStartedSensor(hub))
         entities.append(StreamCacheSensor(hub))
     if caps.has_recording:
         entities.append(RecordingSensor(hub))
@@ -230,6 +231,22 @@ class StreamBitrateSensor(_StreamStatsSensor):
         if not self._streaming():
             return 0
         return self.hub.client.state.stream_bitrate
+
+
+class StreamStartedSensor(AtemEntity, SensorEntity):
+    """When the current stream went on air; dashboards show it as the stream duration."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:timer-play-outline"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "stream_started", "Streaming since")
+        self._listen = (("streaming",),)
+
+    @property
+    def native_value(self) -> Any:
+        """Start of the current stream, or unknown while not streaming."""
+        return self.hub.stream_started
 
 
 class StreamCacheSensor(_StreamStatsSensor):

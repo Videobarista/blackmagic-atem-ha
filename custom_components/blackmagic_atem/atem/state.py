@@ -169,6 +169,9 @@ class AudioInput:
     source_type: int
     port_type: int
     mix_option: int | None = None
+    # Classic audio only: fader gain (raw, 32768 = 0 dB) and balance (-10000..10000).
+    gain: int | None = None
+    balance: int | None = None
 
 
 @dataclass
@@ -179,6 +182,12 @@ class FairlightSource:
     source: int
     supported_mix_options: int
     mix_option: int
+    max_delay: int = 0  # frames; 0 = this source has no delay
+    delay: int = 0
+    gain: int = 0  # input gain, dB * 100
+    eq_enabled: bool = False
+    balance: int = 0  # -10000 (left) .. 10000 (right)
+    fader: int = 0  # dB * 100
 
 
 @dataclass
@@ -230,6 +239,9 @@ class AtemState:
     recording_time_available: int | None = None
     recording_disks: dict[int, RecordingDisk] = field(default_factory=dict)
     stream_bitrate: int | None = None
+    stream_duration: int | None = None  # seconds (SRST)
+    # Fairlight dynamics per (input, source): {"compressor": bool, "limiter": bool}.
+    fairlight_dynamics: dict[tuple[int, int], dict[str, bool]] = field(default_factory=dict)
     stream_cache: int | None = None
     # Camera control values: camera id -> (category, parameter) -> values.
     cameras: dict[int, dict[tuple[int, int], tuple[int, ...]]] = field(default_factory=dict)
@@ -661,7 +673,12 @@ def _amip(state: AtemState, data: bytes) -> set[ChangeKey]:
     if index not in state.classic_audio and len(state.classic_audio) >= MAX_AUDIO_INPUTS:
         return set()
     audio = AudioInput(
-        index=index, source_type=data[2], port_type=_u16(data, 6), mix_option=data[8]
+        index=index,
+        source_type=data[2],
+        port_type=_u16(data, 6),
+        mix_option=data[8],
+        gain=_u16(data, 10) if len(data) >= 14 else None,
+        balance=struct.unpack_from(">h", data, 12)[0] if len(data) >= 14 else None,
     )
     old = state.classic_audio.get(index)
     state.classic_audio[index] = audio
@@ -686,14 +703,49 @@ def _fasp(state: AtemState, data: bytes) -> set[ChangeKey]:
     key = (index, source)
     if key not in state.fairlight_sources and len(state.fairlight_sources) >= MAX_AUDIO_SOURCES:
         return set()
+    # Layout checked on a Mini Extreme: max delay 16, delay 17, input gain 20,
+    # EQ on 29, balance 40, fader 44 (gains in dB * 100), mix options 48/49.
     item = FairlightSource(
-        index=index, source=source, supported_mix_options=data[48], mix_option=data[49]
+        index=index,
+        source=source,
+        supported_mix_options=data[48],
+        mix_option=data[49],
+        max_delay=data[16],
+        delay=data[17],
+        gain=struct.unpack_from(">i", data, 20)[0],
+        eq_enabled=data[29] == 1,
+        balance=struct.unpack_from(">h", data, 40)[0],
+        fader=struct.unpack_from(">i", data, 44)[0],
     )
     old = state.fairlight_sources.get(key)
     state.fairlight_sources[key] = item
     if old is None:
         return {("audio_inputs",), ("audio", index, source)}
     return set() if old == item else {("audio", index, source)}
+
+
+def _dynamics(kind: str, name: str) -> Callable[[AtemState, bytes], set[ChangeKey]]:
+    # AICP (compressor), AILP (limiter): input 0, source 8, enabled 16.
+    def handler(state: AtemState, data: bytes) -> set[ChangeKey]:
+        _need(data, 17, name)
+        key = (_u16(data, 0), struct.unpack_from(">q", data, 8)[0])
+        if key not in state.fairlight_dynamics:
+            if len(state.fairlight_dynamics) >= MAX_AUDIO_SOURCES:
+                return set()
+            state.fairlight_dynamics[key] = {}
+        return AtemState._set(state.fairlight_dynamics[key], kind, data[16] == 1, ("audio", *key))
+
+    return handler
+
+
+def _srst(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # Stream duration: hours, minutes, seconds, frames.
+    _need(data, 4, "SRST")
+    seconds = data[0] * 3600 + data[1] * 60 + data[2]
+    if state.stream_duration == seconds:
+        return set()
+    state.stream_duration = seconds
+    return {("stream_duration",)}
 
 
 def _fasd(state: AtemState, data: bytes) -> set[ChangeKey]:
@@ -841,6 +893,9 @@ _HANDLERS: dict[str, Callable[[AtemState, bytes], set[ChangeKey]]] = {
     "FAIP": _faip,
     "FASP": _fasp,
     "FASD": _fasd,
+    "AICP": _dynamics("compressor", "AICP"),
+    "AILP": _dynamics("limiter", "AILP"),
+    "SRST": _srst,
     "MPCE": _mpce,
     "MPfe": _mpfe,
     "MPCS": _mpcs,

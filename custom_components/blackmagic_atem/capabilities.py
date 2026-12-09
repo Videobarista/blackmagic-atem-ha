@@ -223,6 +223,7 @@ def audio_channels(state: AtemState) -> list[dict[str, Any]]:
                     "options": [
                         name for bit, name in FAIRLIGHT_MIX_OPTIONS.items() if supported & bit
                     ],
+                    "max_delay": state.fairlight_sources[(index, source)].max_delay,
                 }
             )
     return channels
