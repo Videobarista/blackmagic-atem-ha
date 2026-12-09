@@ -20,20 +20,30 @@
       },
       "sections": {
         "title": "Onderdelen",
-        "description": "Kies voor welke onderdelen van de mixer entities komen. Audio en media staan standaard uit, zodat een grote mixer Home Assistant niet overspoelt. Verbinding, model, IP-adres, voedingen, videoformaat, mixermeldingen en on air/opnemen met hun status zijn er altijd. Camerabesturing volgt in een latere versie; je kunt dit later aanpassen via Configureren.",
+        "description": "Kies voor welke onderdelen van de mixer entities komen. Media, audio en camera staan standaard uit, zodat een grote mixer Home Assistant niet overspoelt. Verbinding, model, IP-adres, voedingen, videoformaat, mixermeldingen en on air/opnemen met hun status en de streambitrate zijn er altijd. Je kunt dit later aanpassen via Configureren of Opnieuw configureren.",
         "data": {
           "sections": "Onderdelen"
         }
       },
       "reconfigure": {
-        "title": "Adres van de mixer wijzigen",
+        "title": "Mixer opnieuw configureren",
         "data": {
           "host": "Host",
-          "port": "Poort"
+          "port": "Poort",
+          "sections": "Secties"
         },
         "data_description": {
           "host": "IP-adres of hostnaam van de mixer.",
           "port": "ATEM-besturingspoort. Alleen wijzigen als er een proxy tussen zit."
+        },
+        "description": "Wijzig het adres of de secties. De integratie herlaadt na het opslaan."
+      },
+      "cameras": {
+        "title": "Camera's",
+        "description": "Kies de camera's die je wilt bedienen. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt iris, focus, zoom, gain, witbalans, tint, sluiter, detail en automatische focus/iris/witbalans. Shading voegt per camera lift, gamma, gain en offset, contrast, hue en saturatie toe; de rood-, groen- en blauwregelaars staan eerst uit.",
+        "data": {
+          "cameras": "Camera's",
+          "shading": "Shading (kleurcorrectie)"
         }
       }
     },
@@ -41,13 +51,14 @@
       "cannot_connect": "Geen antwoord van de mixer. Controleer het adres en of hij aan staat.",
       "invalid_host": "Dit is geen geldig IP-adres of geldige hostnaam.",
       "no_free_slot": "De mixer weigert de verbinding: al zijn verbindingsplekken zijn bezet (panels, ATEM Software Control). Sluit er een en probeer het opnieuw.",
-      "unknown": "Onverwachte fout, zie het logboek."
+      "unknown": "Onverwachte fout, zie het logboek.",
+      "no_cameras": "Kies minstens één camera."
     },
     "abort": {
       "already_configured": "Deze mixer is al ingesteld.",
       "not_atem": "Dit apparaat is geen ATEM-mixer.",
       "no_unique_id": "De mixer meldde geen unieke ID. Voeg hem met de hand toe via zijn IP-adres.",
-      "reconfigure_successful": "Het adres is bijgewerkt.",
+      "reconfigure_successful": "De instellingen zijn bijgewerkt.",
       "wrong_device": "Dit adres hoort bij een andere mixer."
     }
   },
@@ -59,15 +70,27 @@
         "data": {
           "sections": "Onderdelen"
         }
+      },
+      "cameras": {
+        "title": "Camera's",
+        "description": "Kies de camera's die je wilt bedienen. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt iris, focus, zoom, gain, witbalans, tint, sluiter, detail en automatische focus/iris/witbalans. Shading voegt per camera lift, gamma, gain en offset, contrast, hue en saturatie toe; de rood-, groen- en blauwregelaars staan eerst uit.",
+        "data": {
+          "cameras": "Camera's",
+          "shading": "Shading (kleurcorrectie)"
+        }
       }
+    },
+    "error": {
+      "no_cameras": "Kies minstens één camera."
     }
   },
   "selector": {
     "sections": {
       "options": {
-        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSK's, aux, multiview, macro's)",
+        "switching": "Switching (program/preview, cut/auto, overgangs- en fade-to-black-duur, keyers, DSK's, aux, multiview, macro's)",
+        "media": "Media (stills en clips in de mediaspelers)",
         "audio": "Audio (aan/uit en audio follow video per ingang, klassiek en Fairlight)",
-        "media": "Media (stills en clips in de mediaspelers)"
+        "camera": "Camera (iris, focus, witbalans, shading … per gekozen camera)"
       }
     }
   },
@@ -107,6 +130,14 @@
           "off": "Uit",
           "on": "Aan",
           "afv": "AFV"
+        }
+      },
+      "camera_detail": {
+        "state": {
+          "off": "Uit",
+          "low": "Laag",
+          "medium": "Middel",
+          "high": "Hoog"
         }
       }
     }

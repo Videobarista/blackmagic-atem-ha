@@ -12,7 +12,20 @@ from __future__ import annotations
 import struct
 
 from .packets import build_command
-from .state import MAX_AUX, MAX_DSKS, MAX_KEYERS, MAX_MACROS, MAX_MIX_EFFECTS
+from .state import (
+    CAMERA_FIXED16,
+    CAMERA_INT8,
+    CAMERA_INT16,
+    CAMERA_INT32,
+    CAMERA_VOID,
+    MAX_AUX,
+    MAX_CAMERA_VALUES,
+    MAX_CAMERAS,
+    MAX_DSKS,
+    MAX_KEYERS,
+    MAX_MACROS,
+    MAX_MIX_EFFECTS,
+)
 
 MACRO_ACTION_RUN = 0
 MACRO_ACTION_STOP = 1
@@ -150,3 +163,74 @@ def media_player_clip(player: int, clip: int) -> bytes:
         "MPSS",
         bytes([0x05, _index(player, 8, "media player"), 2, 0, _index(clip, 16, "clip"), 0, 0, 0]),
     )
+
+
+# Transition styles whose rate can be set, with their command.
+_RATE_COMMANDS = {0: "CTMx", 1: "CTDp", 2: "CTWp", 3: "CTDv"}
+MAX_RATE = 250
+
+
+def transition_rate(me: int, style: int, rate: int) -> bytes:
+    """Set the rate (frames) of a transition style: mix 0, dip 1, wipe 2, DVE 3."""
+    me = _index(me, MAX_MIX_EFFECTS, "M/E")
+    if style not in _RATE_COMMANDS:
+        raise ValueError(f"transition style without a rate: {style!r}")
+    rate = _index(rate, MAX_RATE + 1, "rate")
+    if rate < 1:
+        raise ValueError("rate out of range: 0")
+    name = _RATE_COMMANDS[style]
+    if style == 0:
+        return build_command(name, bytes([me, rate, 0, 0]))
+    if style == 1:
+        return build_command(name, bytes([1, me, rate, 0, 0, 0, 0, 0]))
+    # Wipe and DVE: 16-bit field mask (bit 0 = rate), then M/E and rate.
+    return build_command(name, struct.pack(">HBB", 1, me, rate) + bytes(16))
+
+
+def fade_to_black_rate(me: int, rate: int) -> bytes:
+    """Set the fade to black rate (frames) of an M/E."""
+    me = _index(me, MAX_MIX_EFFECTS, "M/E")
+    rate = _index(rate, MAX_RATE + 1, "rate")
+    if rate < 1:
+        raise ValueError("rate out of range: 0")
+    return build_command("FtbC", bytes([1, me, rate, 0]))
+
+
+_CAMERA_PACK = {
+    CAMERA_VOID: (0, ">b", -128, 127),
+    CAMERA_INT8: (0, ">b", -128, 127),
+    CAMERA_INT16: (1, ">h", -32768, 32767),
+    CAMERA_FIXED16: (1, ">h", -32768, 32767),
+    CAMERA_INT32: (2, ">i", -(2**31), 2**31 - 1),
+}
+
+
+def camera_control(
+    camera: int, category: int, parameter: int, kind: int, values: tuple[int, ...] = ()
+) -> bytes:
+    """Send a camera control value (absolute) to a camera id.
+
+    Layout: camera, category, parameter, 0 (absolute), data type, padding,
+    element counts for 8/16/32/64-bit values and strings, values from 16.
+    Fixed-point values are value * 2048.
+    """
+    camera = _index(camera, MAX_CAMERAS + 1, "camera")
+    if camera < 1:
+        raise ValueError("camera out of range: 0")
+    category = _index(category, 256, "category")
+    parameter = _index(parameter, 256, "parameter")
+    if kind not in _CAMERA_PACK:
+        raise ValueError(f"camera data type not supported: {kind!r}")
+    if len(values) > MAX_CAMERA_VALUES or (kind == CAMERA_VOID and values):
+        raise ValueError("wrong number of camera values")
+    slot, fmt, low, high = _CAMERA_PACK[kind]
+    counts = [0, 0, 0, 0, 0]
+    counts[slot] = len(values)
+    data = b""
+    for value in values:
+        if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+            raise ValueError(f"camera value out of range: {value!r}")
+        data += struct.pack(fmt, value)
+    data = data.ljust(max(8, (len(data) + 7) // 8 * 8), b"\0")
+    header = struct.pack(">BBBBBx5H", camera, category, parameter, 0, kind, *counts)
+    return build_command("CCmd", header + data)

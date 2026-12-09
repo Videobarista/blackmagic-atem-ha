@@ -38,9 +38,11 @@ from .atem import (
 )
 from .capabilities import Capabilities
 from .const import (
+    CONF_CAMERAS,
     CONF_HOST,
     CONF_PORT,
     CONF_SECTIONS,
+    CONF_SHADING,
     DEFAULT_PORT,
     DEFAULT_SECTIONS,
     DOMAIN,
@@ -49,6 +51,7 @@ from .const import (
     READY_MESSAGE,
     RECONNECT_MAX_DELAY,
     RECONNECT_MIN_DELAY,
+    SECTION_CAMERA,
     STORAGE_VERSION,
     UPDATE_BUNDLE_DELAY,
 )
@@ -88,6 +91,14 @@ class AtemHub:
         self.host: str = entry.data[CONF_HOST]
         self.port: int = entry.data.get(CONF_PORT, DEFAULT_PORT)
         self.sections: set[str] = set(entry.options.get(CONF_SECTIONS, DEFAULT_SECTIONS))
+        # Camera ids to control, and whether their shading gets entities.
+        self.cameras: list[int] = []
+        if SECTION_CAMERA in self.sections:
+            self.cameras = sorted(
+                {int(c) for c in entry.options.get(CONF_CAMERAS, []) if str(c).isdigit()}
+                & set(range(1, 256))
+            )
+        self.shading: bool = bool(entry.options.get(CONF_SHADING)) and bool(self.cameras)
         self.uid: str = entry.unique_id or entry.entry_id
         self.client = AtemClient(
             self.host, self.port, on_change=self._on_change, on_disconnect=self._on_disconnect

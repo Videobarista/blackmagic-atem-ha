@@ -11,10 +11,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.blackmagic_atem.atem import AtemRefusedError, AtemServiceInfo
 from custom_components.blackmagic_atem.const import (
+    CONF_CAMERAS,
     CONF_HOST,
     CONF_PORT,
     CONF_SECTIONS,
+    CONF_SHADING,
     DOMAIN,
+    SECTION_CAMERA,
     SECTION_SWITCHING,
 )
 from homeassistant.config_entries import SOURCE_USER, SOURCE_ZEROCONF
@@ -216,6 +219,22 @@ async def test_reconfigure(hass: HomeAssistant, mock_config_entry: MockConfigEnt
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert mock_config_entry.data[CONF_HOST] == "192.0.2.20"
+    # Sections untouched unless chosen.
+    assert mock_config_entry.options == {CONF_SECTIONS: ["switching"]}
+
+
+async def test_reconfigure_sections(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """A section left out when adding the switcher can be added under Reconfigure."""
+    mock_config_entry.add_to_hass(hass)
+    result = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_SECTIONS: ["switching", "media"]}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_config_entry.options == {CONF_SECTIONS: ["switching", "media"]}
 
 
 async def test_reconfigure_wrong_device(
@@ -241,9 +260,13 @@ async def test_reconfigure_errors(hass: HomeAssistant, mock_config_entry: MockCo
     mock_config_entry.add_to_hass(hass)
     result = await mock_config_entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_HOST: "bad host", CONF_PORT: PORT}
+        result["flow_id"], {CONF_HOST: "bad host", CONF_PORT: PORT, CONF_SECTIONS: ["audio"]}
     )
     assert result["errors"] == {CONF_HOST: "invalid_host"}
+    # The form keeps what was entered.
+    defaults = {str(key): key.default() for key in result["data_schema"].schema}
+    assert defaults[CONF_HOST] == "bad host"
+    assert defaults[CONF_SECTIONS] == ["audio"]
     FakeClient.reachable = False
     result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["errors"] == {"base": "cannot_connect"}
@@ -259,3 +282,81 @@ async def test_options_flow(hass: HomeAssistant, mock_config_entry: MockConfigEn
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert mock_config_entry.options == {CONF_SECTIONS: []}
+
+
+def _camera_labels(result: dict[str, Any]) -> list[str]:
+    selector = next(
+        value for key, value in result["data_schema"].schema.items() if str(key) == CONF_CAMERAS
+    )
+    return [option["label"] for option in selector.config["options"]]
+
+
+async def test_user_flow_with_cameras(hass: HomeAssistant) -> None:
+    """The camera section asks which camera ids to add, and whether to add shading."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}, data=USER_INPUT
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SECTIONS: [SECTION_SWITCHING, SECTION_CAMERA]}
+    )
+    assert result["step_id"] == "cameras"
+    assert _camera_labels(result)[:2] == ["1: Input 1", "2: Input 2"]
+    assert len(_camera_labels(result)) == 8
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CAMERAS: [], CONF_SHADING: True}
+    )
+    assert result["errors"] == {CONF_CAMERAS: "no_cameras"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CAMERAS: ["3", "1"], CONF_SHADING: True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {
+        CONF_SECTIONS: [SECTION_SWITCHING, SECTION_CAMERA],
+        CONF_CAMERAS: ["1", "3"],
+        CONF_SHADING: True,
+    }
+
+
+async def test_reconfigure_cameras(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
+    """Reconfigure can add the camera section and choose cameras."""
+    mock_config_entry.add_to_hass(hass)
+    result = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_SECTIONS: [SECTION_SWITCHING, SECTION_CAMERA]}
+    )
+    assert result["step_id"] == "cameras"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CAMERAS: ["2"], CONF_SHADING: False}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_config_entry.options == {
+        CONF_SECTIONS: [SECTION_SWITCHING, SECTION_CAMERA],
+        CONF_CAMERAS: ["2"],
+        CONF_SHADING: False,
+    }
+
+
+async def test_options_flow_cameras_not_loaded(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Without a running switcher the chosen cameras are still offered."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={CONF_SECTIONS: [SECTION_CAMERA], CONF_CAMERAS: ["4"]}
+    )
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SECTIONS: [SECTION_CAMERA]}
+    )
+    assert result["step_id"] == "cameras"
+    assert _camera_labels(result) == ["4"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CAMERAS: [], CONF_SHADING: False}
+    )
+    assert result["errors"] == {CONF_CAMERAS: "no_cameras"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_CAMERAS: ["4"], CONF_SHADING: True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert mock_config_entry.options[CONF_SHADING] is True

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfDataRate, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -44,6 +44,8 @@ async def async_setup_entry(
     ]
     if caps.has_streaming:
         entities.append(StreamingSensor(hub))
+        entities.append(StreamBitrateSensor(hub))
+        entities.append(StreamCacheSensor(hub))
     if caps.has_recording:
         entities.append(RecordingSensor(hub))
         entities.append(RecordingTimeSensor(hub))
@@ -218,6 +220,57 @@ class StreamingSensor(AtemEntity, SensorEntity):
         """Error, if the switcher reports one."""
         raw = self.hub.client.state.streaming
         return {} if raw is None else {"error": streaming_error(raw)}
+
+
+class _StreamStatsSensor(AtemEntity, SensorEntity):
+    """Encoder statistics; zero while the switcher is not streaming."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, hub: AtemHub, key: str, name: str) -> None:
+        super().__init__(hub, key, name)
+        self._listen = (("stream_stats",), ("streaming",))
+
+    def _streaming(self) -> bool:
+        raw = self.hub.client.state.streaming
+        return raw is not None and streaming_state(raw) == "streaming"
+
+
+class StreamBitrateSensor(_StreamStatsSensor):
+    """Bitrate of the stream encoder."""
+
+    _attr_device_class = SensorDeviceClass.DATA_RATE
+    _attr_native_unit_of_measurement = UnitOfDataRate.BITS_PER_SECOND
+    _attr_suggested_unit_of_measurement = UnitOfDataRate.MEGABITS_PER_SECOND
+    _attr_suggested_display_precision = 1
+    _attr_icon = "mdi:speedometer"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "stream_bitrate", "Stream bitrate")
+
+    @property
+    def native_value(self) -> int | None:
+        """Bits per second."""
+        if not self._streaming():
+            return 0
+        return self.hub.client.state.stream_bitrate
+
+
+class StreamCacheSensor(_StreamStatsSensor):
+    """How full the stream cache is (it fills when the connection cannot keep up)."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_icon = "mdi:tray-full"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "stream_cache", "Stream cache used")
+
+    @property
+    def native_value(self) -> int | None:
+        """Percentage of the cache in use."""
+        if not self._streaming():
+            return 0
+        return self.hub.client.state.stream_cache
 
 
 class RecordingSensor(AtemEntity, SensorEntity):

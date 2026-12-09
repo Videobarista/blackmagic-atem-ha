@@ -14,8 +14,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
 from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, commands
-from .const import SECTION_AUDIO, SECTION_MEDIA, SECTION_SWITCHING
-from .entity import AtemEntity, number
+from .atem.state import CAMERA_INT8
+from .camera import DETAIL_KEY, DETAIL_OPTIONS, DETAIL_PARAMETER
+from .const import SECTION_AUDIO, SECTION_CAMERA, SECTION_MEDIA, SECTION_SWITCHING
+from .entity import AtemEntity, camera_label, number
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -44,6 +46,7 @@ async def async_setup_entry(
         entities.extend(AudioMixSelect(hub, channel) for channel in caps.audio)
     if SECTION_MEDIA in hub.sections:
         entities.extend(MediaPlayerSelect(hub, player) for player in range(caps.media_players))
+    entities.extend(CameraDetailSelect(hub, camera) for camera in hub.cameras)
     async_add_entities(entities)
 
 
@@ -239,3 +242,34 @@ class MediaPlayerSelect(AtemEntity, SelectEntity):
             await self.hub.async_send(commands.media_player_still(self._player, index))
         else:
             await self.hub.async_send(commands.media_player_clip(self._player, index))
+
+
+class CameraDetailSelect(AtemEntity, SelectEntity):
+    """Detail (sharpening) of a camera: off, low, medium or high."""
+
+    _section = SECTION_CAMERA
+
+    _attr_icon = "mdi:image-filter-hdr"
+    _attr_options = list(DETAIL_OPTIONS)
+    _attr_translation_key = "camera_detail"
+
+    def __init__(self, hub: AtemHub, camera: int) -> None:
+        super().__init__(hub, f"camera{camera}_{DETAIL_KEY}", f"{camera_label(hub, camera)} Detail")
+        self._camera = camera
+        self._listen = (("camera", camera),)
+
+    @property
+    def current_option(self) -> str | None:
+        """The detail level the switcher last saw."""
+        values = self.hub.client.state.cameras.get(self._camera, {}).get(DETAIL_PARAMETER)
+        if not values:
+            return None
+        return next((name for name, code in DETAIL_OPTIONS.items() if code == values[0]), None)
+
+    async def async_select_option(self, option: str) -> None:
+        """Set the detail level."""
+        await self.hub.async_send(
+            commands.camera_control(
+                self._camera, *DETAIL_PARAMETER, CAMERA_INT8, (DETAIL_OPTIONS[option],)
+            )
+        )

@@ -20,20 +20,30 @@
       },
       "sections": {
         "title": "Sections",
-        "description": "Choose which parts of the switcher get entities. Audio and media are off by default, so a big switcher does not flood Home Assistant. Connection, model, IP address, power supplies, video mode, mixer messages, and on air/record with their status are always there. Camera control follows in a later version; you can change this later under Configure.",
+        "description": "Choose which parts of the switcher get entities. Media, audio and camera are off by default, so a big switcher does not flood Home Assistant. Connection, model, IP address, power supplies, video mode, mixer messages, and on air/record with their status and stream bitrate are always there. You can change this later under Configure or Reconfigure.",
         "data": {
           "sections": "Sections"
         }
       },
       "reconfigure": {
-        "title": "Change the switcher's address",
+        "title": "Reconfigure the switcher",
         "data": {
           "host": "Host",
-          "port": "Port"
+          "port": "Port",
+          "sections": "Sections"
         },
         "data_description": {
           "host": "IP address or host name of the switcher.",
           "port": "ATEM control port. Only change this when a proxy sits in between."
+        },
+        "description": "Change the address or the sections. The integration reloads after saving."
+      },
+      "cameras": {
+        "title": "Cameras",
+        "description": "Choose the cameras to control. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets iris, focus, zoom, gain, white balance, tint, shutter, detail and auto focus/iris/white balance. Shading adds lift, gamma, gain and offset, contrast, hue and saturation per camera; the red, green and blue controls start disabled.",
+        "data": {
+          "cameras": "Cameras",
+          "shading": "Shading (color correction)"
         }
       }
     },
@@ -41,13 +51,14 @@
       "cannot_connect": "No answer from the switcher. Check the address and that it is switched on.",
       "invalid_host": "This is not a valid IP address or host name.",
       "no_free_slot": "The switcher refused the connection: all its client slots are in use (panels, ATEM Software Control). Close one and try again.",
-      "unknown": "Unexpected error, see the log."
+      "unknown": "Unexpected error, see the log.",
+      "no_cameras": "Choose at least one camera."
     },
     "abort": {
       "already_configured": "This switcher is already configured.",
       "not_atem": "This device is not an ATEM switcher.",
       "no_unique_id": "The switcher did not announce a unique id. Add it by hand with its IP address.",
-      "reconfigure_successful": "The address was updated.",
+      "reconfigure_successful": "The settings were updated.",
       "wrong_device": "This address belongs to a different switcher."
     }
   },
@@ -59,15 +70,27 @@
         "data": {
           "sections": "Sections"
         }
+      },
+      "cameras": {
+        "title": "Cameras",
+        "description": "Choose the cameras to control. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets iris, focus, zoom, gain, white balance, tint, shutter, detail and auto focus/iris/white balance. Shading adds lift, gamma, gain and offset, contrast, hue and saturation per camera; the red, green and blue controls start disabled.",
+        "data": {
+          "cameras": "Cameras",
+          "shading": "Shading (color correction)"
+        }
       }
+    },
+    "error": {
+      "no_cameras": "Choose at least one camera."
     }
   },
   "selector": {
     "sections": {
       "options": {
-        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSKs, aux, multiview, macros)",
+        "switching": "Switching (program/preview, cut/auto, transition and fade to black rates, keyers, DSKs, aux, multiview, macros)",
+        "media": "Media (stills and clips loaded in the media players)",
         "audio": "Audio (on/off and audio follow video per input, classic and Fairlight)",
-        "media": "Media (stills and clips loaded in the media players)"
+        "camera": "Camera (iris, focus, white balance, shading … per chosen camera)"
       }
     }
   },
@@ -107,6 +130,14 @@
           "off": "Off",
           "on": "On",
           "afv": "AFV"
+        }
+      },
+      "camera_detail": {
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
         }
       }
     }

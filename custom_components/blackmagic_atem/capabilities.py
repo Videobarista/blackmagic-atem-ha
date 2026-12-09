@@ -49,6 +49,8 @@ class Capabilities:
     media_players: int = 0
     stills: dict[int, str] = field(default_factory=dict)
     clips: dict[int, str] = field(default_factory=dict)
+    # Camera ids (one per external input), for choosing cameras.
+    cameras: list[int] = field(default_factory=list)
 
     @classmethod
     def from_state(cls, state: AtemState) -> Capabilities:
@@ -96,6 +98,7 @@ class Capabilities:
             media_players=topology.media_players if topology else len(state.media_players),
             stills=dict(sorted(state.stills.items())),
             clips=dict(sorted(state.clips.items())),
+            cameras=state.camera_ids(),
         )
 
     def structure(self) -> tuple[Any, ...]:

@@ -24,6 +24,12 @@ def number(value: int, width: int = 2) -> str:
     return str(value + 1).zfill(width)
 
 
+def camera_label(hub: AtemHub, camera: int) -> str:
+    """'Camera 1', or 'Camera 01' when there are ten or more, so names sort well."""
+    width = len(str(max(hub.cameras, default=camera)))
+    return f"Camera {str(camera).zfill(width)}"
+
+
 class AtemEntity(Entity):
     """Pushed by the hub; available while the switcher is connected."""
 

@@ -362,3 +362,107 @@ def test_new_commands() -> None:
         commands.fairlight_mix_option(1, 2**64, 2)
     with pytest.raises(ValueError):
         commands.classic_audio_mix_option(1, 3)
+
+
+# -- transition rates, stream statistics, camera control (v0.3.0) ---------------
+
+
+def test_rates_stats_and_cameras_from_captures() -> None:
+    """Rates, stream statistics and camera values from both captures."""
+    state = state_from_capture("mini_extreme")
+    assert state.transition_rates == {(0, 0): 25, (0, 1): 25, (0, 2): 25, (0, 3): 25}
+    assert state.fade_to_black_rate == {0: 25}
+    assert (state.stream_bitrate, state.stream_cache) == (0, 0)
+    assert state.camera_ids() == list(range(1, 9))
+    assert sorted(state.cameras) == list(range(1, 9))
+    camera1 = state.cameras[1]
+    assert camera1[(8, 0)] == (0, 0, 0, 435)
+    assert camera1[(8, 2)] == (2048, 2048, 2048, 2048)
+    assert camera1[(1, 2)] == (5150, 0)
+    assert camera1[(1, 5)] == (20000,)
+    assert camera1[(1, 13)] == (0,)
+    assert camera1[(1, 8)] == (1,)
+    studio = state_from_capture("production_studio_4k")
+    assert studio.transition_rates[(1, 3)] == 25
+    assert studio.camera_ids() == list(range(1, 21))
+    assert Capabilities.from_state(studio).cameras == list(range(1, 21))
+
+
+def test_camera_records_are_bounded() -> None:
+    """Unknown types, too many values, bad ids and floods are ignored."""
+    state = AtemState()
+    head = bytes([1, 8, 0, 0x80, 0, 0, 0, 4]) + bytes(8)
+    assert state.apply("CCdP", head + struct.pack(">4h", 1, 2, 3, 4)) == {("camera", 1)}
+    assert state.apply("CCdP", head + struct.pack(">4h", 1, 2, 3, 4)) == set()
+    assert state.apply("CCdP", head + b"\0\1") == set()  # too short for 4 values
+    assert state.apply("CCdP", bytes([1, 8, 0, 5]) + bytes(20)) == set()  # string type
+    assert state.apply("CCdP", bytes([0, 8, 0, 1, 0, 1]) + bytes(18)) == set()  # camera 0
+    many = bytes([1, 8, 0, 0x80, 0, 0, 0, 9]) + bytes(8) + bytes(18)
+    assert state.apply("CCdP", many) == set()
+    for parameter in range(70):
+        state.apply("CCdP", bytes([2, 9, parameter, 1, 0, 1]) + bytes(10) + b"\5" + bytes(7))
+    assert len(state.cameras[2]) == 64
+    with pytest.raises(ProtocolError):
+        state.apply("CCdP", bytes(10))
+    # A rate for an M/E the switcher does not have is ignored.
+    state.topology = state_from_capture("mini_extreme").topology
+    assert state.apply("TMxP", bytes([3, 30, 0, 0])) == set()
+    assert state.apply("FtbP", bytes([3, 30, 0, 0])) == set()
+    assert state.apply("SRSS", struct.pack(">IH", 6_000_000, 250) + bytes(2)) == {("stream_stats",)}
+    assert (state.stream_bitrate, state.stream_cache) == (6_000_000, 100)
+    assert state.apply("SRSS", struct.pack(">IH", 6_000_000, 250) + bytes(2)) == set()
+
+
+def test_rate_and_camera_commands() -> None:
+    """Bytes as the Mini Extreme and the 2 M/E Production Studio 4K accepted them."""
+    assert commands.transition_rate(0, 0, 30) == build_command("CTMx", bytes([0, 30, 0, 0]))
+    assert commands.transition_rate(1, 1, 30) == build_command("CTDp", bytes([1, 1, 30]) + bytes(5))
+    wipe = struct.pack(">HBB", 1, 0, 30) + bytes(16)
+    assert commands.transition_rate(0, 2, 30) == build_command("CTWp", wipe)
+    assert commands.transition_rate(0, 3, 30) == build_command("CTDv", wipe)
+    assert commands.fade_to_black_rate(1, 30) == build_command("FtbC", bytes([1, 1, 30, 0]))
+    lift = bytes([1, 8, 0, 0, 0x80, 0, 0, 0, 0, 4]) + bytes(6) + struct.pack(">4h", *[100] * 4)
+    assert commands.camera_control(1, 8, 0, 0x80, (100, 100, 100, 100)) == build_command(
+        "CCmd", lift
+    )
+    gain = bytes([1, 1, 13, 0, 1, 0, 0, 1]) + bytes(8) + bytes([6]) + bytes(7)
+    assert commands.camera_control(1, 1, 13, 1, (6,)) == build_command("CCmd", gain)
+    shutter = bytes([1, 1, 5, 0, 3, 0, 0, 0, 0, 0, 0, 1]) + bytes(4) + struct.pack(">i", 10000)
+    assert commands.camera_control(1, 1, 5, 3, (10000,)) == build_command(
+        "CCmd", shutter + bytes(4)
+    )
+    void = bytes([2, 0, 1, 0, 0]) + bytes(11) + bytes(8)
+    assert commands.camera_control(2, 0, 1, 0) == build_command("CCmd", void)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: commands.transition_rate(0, 4, 25),
+        lambda: commands.transition_rate(0, 0, 0),
+        lambda: commands.transition_rate(0, 0, 251),
+        lambda: commands.fade_to_black_rate(0, 0),
+        lambda: commands.camera_control(0, 0, 0, 0x80, (1,)),
+        lambda: commands.camera_control(1, 300, 0, 0x80, (1,)),
+        lambda: commands.camera_control(1, 0, 0, 5, (1,)),
+        lambda: commands.camera_control(1, 0, 0, 1, (200,)),
+        lambda: commands.camera_control(1, 0, 0, 0, (1,)),
+        lambda: commands.camera_control(1, 0, 0, 1, tuple(range(9))),
+    ],
+)
+def test_rate_and_camera_commands_validate(call) -> None:
+    """Out-of-range rates and camera values never reach the wire."""
+    with pytest.raises(ValueError):
+        call()
+
+
+def test_frame_rates() -> None:
+    """Frames per second per video mode (interlaced counts frames)."""
+    from custom_components.blackmagic_atem.atem import frame_rate
+
+    assert frame_rate(9) == 24.0
+    assert frame_rate(6) == 25.0
+    assert frame_rate(0) == 29.97
+    assert frame_rate(13) == 59.94
+    assert frame_rate(None) is None
+    assert frame_rate(99) is None

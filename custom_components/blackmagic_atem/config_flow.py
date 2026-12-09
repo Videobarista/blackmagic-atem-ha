@@ -8,7 +8,9 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -16,7 +18,13 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 import homeassistant.helpers.config_validation as cv
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .atem import (
@@ -31,12 +39,15 @@ from .atem import (
 from .atem.state import clean_text
 from .const import (
     ALL_SECTIONS,
+    CONF_CAMERAS,
     CONF_HOST,
     CONF_PORT,
     CONF_SECTIONS,
+    CONF_SHADING,
     DEFAULT_PORT,
     DEFAULT_SECTIONS,
     DOMAIN,
+    SECTION_CAMERA,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,13 +77,49 @@ def _sections_schema(current: list[str]) -> vol.Schema:
     )
 
 
+def _cameras_schema(
+    available: dict[int, str], current: list[str], shading: bool, saved: list[str]
+) -> vol.Schema:
+    """Camera ids to control (labelled with the input names) and the shading choice.
+
+    Cameras chosen before stay on offer, also when the switcher is not reachable.
+    """
+    ids = sorted(set(available) | {int(c) for c in [*current, *saved] if str(c).isdigit()})
+    options = [
+        SelectOptionDict(
+            value=str(cam), label=f"{cam}: {available[cam]}" if cam in available else str(cam)
+        )
+        for cam in ids
+    ]
+    return vol.Schema(
+        {
+            vol.Required(CONF_CAMERAS, default=[str(c) for c in current]): SelectSelector(
+                SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
+            ),
+            vol.Required(CONF_SHADING, default=shading): BooleanSelector(),
+        }
+    )
+
+
+def _camera_options(user_input: dict[str, Any]) -> dict[str, Any]:
+    cameras = sorted({int(c) for c in user_input[CONF_CAMERAS] if str(c).isdigit()})
+    return {CONF_CAMERAS: [str(c) for c in cameras], CONF_SHADING: bool(user_input[CONF_SHADING])}
+
+
+def _reconfigure_schema(host: str, port: int, sections: list[str]) -> vol.Schema:
+    return _host_schema(host, port).extend(_sections_schema(sections).schema)
+
+
 def _valid_host(host: str) -> bool:
     """An IP address or host name: 1-253 printable characters without spaces."""
     return 0 < len(host) <= 253 and all(ch.isprintable() and not ch.isspace() for ch in host)
 
 
-async def _probe(host: str, port: int) -> tuple[str, str | None]:
-    """Connect once; return (product name, unique id or None). Raises AtemConnectionError."""
+async def _probe(host: str, port: int) -> tuple[str, str | None, dict[int, str]]:
+    """Connect once; return (product name, unique id or None, cameras with their input names).
+
+    Raises AtemConnectionError.
+    """
     client = AtemClient(host, port)
     try:
         await client.connect()
@@ -83,7 +130,8 @@ async def _probe(host: str, port: int) -> tuple[str, str | None]:
     if unique_id is None:
         info = await async_query_service_info(host)
         unique_id = info.unique_id if info else None
-    return state.product_name or f"ATEM ({host})", unique_id
+    cameras = {cam: state.sources[cam].label for cam in state.camera_ids()}
+    return state.product_name or f"ATEM ({host})", unique_id, cameras
 
 
 class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -95,11 +143,14 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
         self._host = ""
         self._port = DEFAULT_PORT
         self._title = ""
+        self._cameras: dict[int, str] = {}
+        self._options: dict[str, Any] = {}
+        self._data: dict[str, Any] = {}
 
     async def _async_test(self, host: str, port: int, errors: dict[str, str]) -> str | None:
         """Connect to the switcher; return its unique id (or None) or fill errors."""
         try:
-            title, unique_id = await _probe(host, port)
+            title, unique_id, self._cameras = await _probe(host, port)
         except AtemRefusedError:
             errors["base"] = "no_free_slot"
         except AtemConnectionError:
@@ -176,24 +227,62 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Choose which parts of the switcher get entities."""
         if user_input is not None:
-            return self.async_create_entry(
-                title=self._title,
-                data={CONF_HOST: self._host, CONF_PORT: self._port},
-                options={CONF_SECTIONS: user_input[CONF_SECTIONS]},
-            )
+            self._options = {CONF_SECTIONS: user_input[CONF_SECTIONS]}
+            if SECTION_CAMERA in user_input[CONF_SECTIONS]:
+                return await self.async_step_cameras()
+            return self._async_finish()
         return self.async_show_form(
             step_id="sections", data_schema=_sections_schema(DEFAULT_SECTIONS)
+        )
+
+    async def async_step_cameras(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the camera ids to control, and whether to add shading."""
+        errors: dict[str, str] = {}
+        current = self._options.get(CONF_CAMERAS, [])
+        shading = self._options.get(CONF_SHADING, False)
+        if user_input is not None:
+            current, shading = user_input[CONF_CAMERAS], user_input[CONF_SHADING]
+            if not current:
+                errors[CONF_CAMERAS] = "no_cameras"
+            else:
+                self._options.update(_camera_options(user_input))
+                return self._async_finish()
+        return self.async_show_form(
+            step_id="cameras",
+            data_schema=_cameras_schema(
+                self._cameras, current, shading, self._options.get(CONF_CAMERAS, [])
+            ),
+            errors=errors,
+        )
+
+    @callback
+    def _async_finish(self) -> ConfigFlowResult:
+        if self.source == SOURCE_RECONFIGURE:
+            entry = self._get_reconfigure_entry()
+            return self.async_update_reload_and_abort(
+                entry, data_updates=self._data, options={**entry.options, **self._options}
+            )
+        return self.async_create_entry(
+            title=self._title,
+            data={CONF_HOST: self._host, CONF_PORT: self._port},
+            options=self._options,
         )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the address of a configured switcher."""
+        """Change the address and the sections of a configured switcher."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
+        host = entry.data[CONF_HOST]
+        port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+        sections = entry.options.get(CONF_SECTIONS, DEFAULT_SECTIONS)
         if user_input is not None:
             host = user_input[CONF_HOST].strip()
             port = user_input[CONF_PORT]
+            sections = user_input[CONF_SECTIONS]
             if not _valid_host(host):
                 errors[CONF_HOST] = "invalid_host"
             else:
@@ -202,14 +291,14 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
                     if unique_id and normalize_unique_id(entry.unique_id):
                         await self.async_set_unique_id(unique_id)
                         self._abort_if_unique_id_mismatch(reason="wrong_device")
-                    return self.async_update_reload_and_abort(
-                        entry, data_updates={CONF_HOST: host, CONF_PORT: port}
-                    )
+                    self._data = {CONF_HOST: host, CONF_PORT: port}
+                    self._options = {**entry.options, CONF_SECTIONS: sections}
+                    if SECTION_CAMERA in sections:
+                        return await self.async_step_cameras()
+                    return self._async_finish()
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_host_schema(
-                entry.data[CONF_HOST], entry.data.get(CONF_PORT, DEFAULT_PORT)
-            ),
+            data_schema=_reconfigure_schema(host, port, sections),
             errors=errors,
         )
 
@@ -221,11 +310,44 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class AtemOptionsFlow(OptionsFlowWithReload):
-    """Change the sections of a configured switcher (the entry reloads after saving)."""
+    """Change the sections and cameras of a configured switcher (it reloads after saving)."""
+
+    def __init__(self) -> None:
+        self._options: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose the sections."""
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            self._options = {**self.config_entry.options, CONF_SECTIONS: user_input[CONF_SECTIONS]}
+            if SECTION_CAMERA in user_input[CONF_SECTIONS]:
+                return await self.async_step_cameras()
+            return self.async_create_entry(data=self._options)
         current = self.config_entry.options.get(CONF_SECTIONS, DEFAULT_SECTIONS)
         return self.async_show_form(step_id="init", data_schema=_sections_schema(current))
+
+    async def async_step_cameras(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the camera ids and the shading option."""
+        errors: dict[str, str] = {}
+        current = self._options.get(CONF_CAMERAS, [])
+        shading = self._options.get(CONF_SHADING, False)
+        if user_input is not None:
+            current, shading = user_input[CONF_CAMERAS], user_input[CONF_SHADING]
+            if not current:
+                errors[CONF_CAMERAS] = "no_cameras"
+            else:
+                return self.async_create_entry(
+                    data={**self._options, **_camera_options(user_input)}
+                )
+        available: dict[int, str] = {}
+        if self.config_entry.state is ConfigEntryState.LOADED:
+            caps = self.config_entry.runtime_data.caps
+            available = {cam: caps.label(cam) for cam in caps.cameras}
+        return self.async_show_form(
+            step_id="cameras",
+            data_schema=_cameras_schema(
+                available, current, shading, self._options.get(CONF_CAMERAS, [])
+            ),
+            errors=errors,
+        )

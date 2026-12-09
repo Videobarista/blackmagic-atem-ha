@@ -25,9 +25,10 @@ no extra Python packages, no cloud.
 
 ## Status
 
-Version 0.2 covers **Switching**, **Audio** (on/off and audio follow video per
-input, classic and Fairlight), **Media** (media player contents) and **on
-air/record** with their status. Camera control follows in a later version.
+Version 0.3 covers **Switching** (with transition and fade to black rates),
+**Media** (media player contents), **Audio** (on/off and audio follow video per
+input, classic and Fairlight), **Camera** control (per chosen camera, shading
+optional) and **on air/record** with their status and the stream bitrate.
 
 Tested on real hardware:
 
@@ -42,13 +43,18 @@ integration builds its entities from what the switcher reports about itself
 where). Older models (protocol below 2.28) are **untested**: they do not
 report per-output source lists, so the dropdowns then fall back to a list based on the type of each source.
 
+Camera control was tested on both switchers without cameras connected: the
+switchers accept and echo every value. The effect on a real camera, the stream
+bitrate and cache values, and recording to a disk have not been tested on
+hardware yet.
+
 ## Features
 
 All entities are created from what your switcher reports, so a 1 M/E Mini and
 a 4 M/E Constellation each get exactly their own set. Everything belongs to one
 device per switcher. The names of section entities start with the section
-(*Switching ME1 Program*, *Audio Input 1*, *Media Player 1*), so the device page,
-which sorts by name, lists each section's entities together.
+(*Switching ME1 Program*, *Media Player 1*, *Audio Input 1*, *Camera 1 Iris*), so
+the device page, which sorts by name, lists each section's entities together.
 
 **Always**
 - **Connection** (binary sensor): stays available, off when the switcher is unreachable.
@@ -59,6 +65,7 @@ which sorts by name, lists each section's entities together.
 - **IP address** (sensor): the address in use, with the port and the switcher's unique id as attributes. The unique id is also shown as the device's serial number.
 - On models that stream or record:
   - **On air (streaming)** (switch) starts and stops streaming with the stream settings stored in the switcher (set them up in ATEM Software Control); **Streaming** (sensor): idle, connecting, streaming or stopping.
+  - **Stream bitrate** (sensor, Mbit/s) and **Stream cache used** (sensor, %) while streaming; zero otherwise.
   - **Record** (switch) starts and stops recording; **Recording** (sensor): idle, recording or stopping, with the disk situation (`disk_status`: none, no_media, media_full, media_unformatted, ...) and the connected disks as attributes; **Recording time left** (sensor, minutes).
 
 **Switching section**
@@ -69,6 +76,7 @@ which sorts by name, lists each section's entities together.
 - **ME*n* Key *k*** (switches): upstream keyers on air.
 - **DSK *k*** (switches): downstream keyers on air.
 - **ME*n* In transition** (binary sensor), **ME*n* Transition style** and **ME*n* Next transition** (sensors).
+- **ME*n* Transition rate** (number, frames): the rate of the selected transition style (mix, dip, wipe or DVE), with the duration as `seconds:frames` and the style as attributes. Unavailable while a stinger is selected, since that runs its clip. **ME*n* Fade to black rate** (number, frames).
 - **Macro *nnn* *name*** (buttons): one per recorded macro, named after it and following renames; new macros appear without a restart. **Stop macro** (button) and **Macro running** (sensor).
 - **Multiview *m* Window *nn*** (selects): disabled by default, since there are many. Enable the ones you need. Some models keep their preview and program windows fixed; the switcher then ignores a change.
 
@@ -77,6 +85,27 @@ which sorts by name, lists each section's entities together.
 
 **Media section** (off by default)
 - **Media player *n*** (selects): which still or clip from the media pool the media player holds.
+
+**Camera section** (off by default)
+
+The switcher passes camera control to Blackmagic cameras over the SDI return
+(HDMI on ATEM Mini models). Camera *n* is the camera on input *n*. That link
+only goes one way, so the switcher cannot tell which cameras are connected:
+when you turn on the camera section, you choose the cameras yourself. The
+switcher remembers the last value it sent per camera and echoes every change,
+so the entities also follow ATEM Software Control and hardware panels. A value
+nobody has set since the switcher started shows as unknown until it is set.
+
+Per camera (named *Camera n ...*, or *Camera 0n ...* with ten or more cameras so they sort):
+- **Iris**, **Focus** and **Zoom** (numbers, %). Zoom needs a lens that supports a zoom position.
+- **Gain** (number, dB), **White balance** (number, K), **Tint** (number), **Shutter speed (1/x)** (number, for example 50 for 1/50 s).
+- **Detail** (select): off, low, medium or high.
+- **Auto focus**, **Auto iris** and **Auto white balance** (buttons).
+
+With **shading** turned on as well (a separate choice):
+- **Lift**, **Gamma**, **Gain** and **Offset** for **Y** (luma) and **R**, **G**, **B** (numbers). The red, green and blue ones start disabled; enable the ones you need.
+- **Contrast** (%), **Hue** (°) and **Saturation** (%), plus **Contrast pivot** and **Luma mix** (disabled by default).
+- **Reset shading** (button).
 
 ## Requirements
 - An ATEM switcher with a network connection, reachable from Home Assistant on UDP port 9910.
@@ -95,7 +124,7 @@ Manual install also works: copy `custom_components/blackmagic_atem` to your `con
 ## Setup
 - **Discovered**: switchers on the same network show up under Settings → Devices & Services as discovered. Newer models announce themselves as `_switcher_ctrl._udp`, older ones as `_blackmagic._tcp` with `class=AtemSwitcher`. Other Blackmagic gear on the network (HyperDecks, SmartScopes, cameras) is ignored.
 - **By hand**: Settings → Devices & Services → *Add integration* → **Blackmagic ATEM**, then enter the IP address.
-- Choose the **sections** that get entities: Switching is on by default, Audio and Media are off, so a big switcher does not flood Home Assistant with entities you do not use. You can change them later under *Configure*.
+- Choose the **sections** that get entities: Switching is on by default, Media, Audio and Camera are off, so a big switcher does not flood Home Assistant with entities you do not use. With Camera, the next step asks which cameras to add and whether to add shading. You can change all of this later under *Configure* or *Reconfigure* (which also changes the address).
 - The switcher's **unique id** (from its mDNS record, or from the switcher itself on newer firmware) identifies it. When it gets a new IP address, discovery updates the existing entry instead of adding a second device. To change the address yourself, use *Reconfigure* on the entry.
 
 ## Removal

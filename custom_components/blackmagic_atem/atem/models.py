@@ -78,6 +78,20 @@ VIDEO_MODES: dict[int, str] = {
     27: "1080p60",
 }
 
+
+def frame_rate(video_mode: int | None) -> float | None:
+    """Frames per second of a video mode (interlaced: frames, not fields)."""
+    name = VIDEO_MODES.get(video_mode) if video_mode is not None else None
+    if not name:
+        return None
+    scan = "p" if "p" in name.split()[0] else "i"
+    try:
+        rate = float(name.split()[0].split(scan, 1)[1])
+    except (IndexError, ValueError):
+        return None
+    return rate / 2 if scan == "i" else rate
+
+
 # "TrSS" transition style.
 TRANSITION_STYLES: dict[int, str] = {0: "mix", 1: "dip", 2: "wipe", 3: "dve", 4: "stinger"}
 

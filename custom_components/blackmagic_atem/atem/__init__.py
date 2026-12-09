@@ -27,6 +27,7 @@ from .models import (
     STREAMING_STATES,
     TRANSITION_STYLES,
     VIDEO_MODES,
+    frame_rate,
     power_supply_count,
     recording_error,
     recording_state,
@@ -36,6 +37,7 @@ from .models import (
 from .state import AtemState, Macro, Source, Topology, normalize_unique_id
 
 __all__ = [
+    "frame_rate",
     "AUDIO_PORT_NAMES",
     "CLASSIC_MIX_OPTIONS",
     "DEFAULT_PORT",

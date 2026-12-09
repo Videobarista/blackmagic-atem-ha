@@ -34,6 +34,9 @@ MAX_AUDIO_SOURCES = 512
 MAX_DISKS = 8
 MAX_STILLS = 256
 MAX_CLIPS = 16
+MAX_CAMERAS = 255
+MAX_CAMERA_PARAMETERS = 64
+MAX_CAMERA_VALUES = 8
 MAX_NAME_LENGTH = 64
 MAX_MESSAGE_LENGTH = 255
 
@@ -210,6 +213,9 @@ class AtemState:
     transition_selection: dict[int, int] = field(default_factory=dict)
     fade_to_black: dict[int, bool] = field(default_factory=dict)
     fade_to_black_running: dict[int, bool] = field(default_factory=dict)
+    # Rate in frames per (M/E, transition style): mix 0, dip 1, wipe 2, DVE 3.
+    transition_rates: dict[tuple[int, int], int] = field(default_factory=dict)
+    fade_to_black_rate: dict[int, int] = field(default_factory=dict)
     aux: dict[int, int] = field(default_factory=dict)
     keyer_on_air: dict[tuple[int, int], bool] = field(default_factory=dict)
     dsk_on_air: dict[int, bool] = field(default_factory=dict)
@@ -223,6 +229,10 @@ class AtemState:
     recording: int | None = None
     recording_time_available: int | None = None
     recording_disks: dict[int, RecordingDisk] = field(default_factory=dict)
+    stream_bitrate: int | None = None
+    stream_cache: int | None = None
+    # Camera control values: camera id -> (category, parameter) -> values.
+    cameras: dict[int, dict[tuple[int, int], tuple[int, ...]]] = field(default_factory=dict)
     classic_audio: dict[int, AudioInput] = field(default_factory=dict)
     fairlight_inputs: dict[int, AudioInput] = field(default_factory=dict)
     fairlight_sources: dict[tuple[int, int], FairlightSource] = field(default_factory=dict)
@@ -278,6 +288,14 @@ class AtemState:
     def version_at_least(self, major: int, minor: int) -> bool:
         """Return True when the protocol version is at least major.minor."""
         return (self.protocol_version or (0, 0)) >= (major, minor)
+
+    def camera_ids(self) -> list[int]:
+        """Camera ids: one per external video input (input 1 is camera 1)."""
+        return sorted(
+            s.source_id
+            for s in self.sources.values()
+            if s.internal_type == PORT_EXTERNAL and 1 <= s.source_id <= MAX_CAMERAS
+        )
 
     def aux_output_ids(self) -> list[int]:
         """Source ids of the aux outputs, in aux index order."""
@@ -509,6 +527,26 @@ def _ftbs(state: AtemState, data: bytes) -> set[ChangeKey]:
     return changes | AtemState._set(state.fade_to_black_running, me, data[2] == 1, ("ftb", me))
 
 
+def _transition_rate(style: int, name: str) -> Callable[[AtemState, bytes], set[ChangeKey]]:
+    # TMxP, TDpP, TWpP, TDvP: M/E at 0, rate in frames at 1.
+    def handler(state: AtemState, data: bytes) -> set[ChangeKey]:
+        _need(data, 2, name)
+        me = data[0]
+        if not state._me_ok(me):
+            return set()
+        return AtemState._set(state.transition_rates, (me, style), data[1], ("transition", me))
+
+    return handler
+
+
+def _ftbp(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 2, "FtbP")
+    me = data[0]
+    if not state._me_ok(me):
+        return set()
+    return AtemState._set(state.fade_to_black_rate, me, data[1], ("ftb", me))
+
+
 def _auxs(state: AtemState, data: bytes) -> set[ChangeKey]:
     _need(data, 4, "AuxS")
     aux = data[0]
@@ -704,6 +742,53 @@ def _mpcs(state: AtemState, data: bytes) -> set[ChangeKey]:
     return AtemState._set(state.clips, index, name, ("media_pool",))
 
 
+def _srss(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # Stream statistics: encoder bitrate (bit/s) and cache use (%).
+    _need(data, 6, "SRSS")
+    bitrate = struct.unpack_from(">I", data, 0)[0]
+    cache = min(_u16(data, 4), 100)
+    if (state.stream_bitrate, state.stream_cache) == (bitrate, cache):
+        return set()
+    state.stream_bitrate, state.stream_cache = bitrate, cache
+    return {("stream_stats",)}
+
+
+# Camera control data types (Blackmagic camera control protocol).
+CAMERA_VOID = 0
+CAMERA_INT8 = 1
+CAMERA_INT16 = 2
+CAMERA_INT32 = 3
+CAMERA_FIXED16 = 0x80
+_CAMERA_FORMATS = {
+    CAMERA_VOID: (4, ">b", 1),
+    CAMERA_INT8: (4, ">b", 1),
+    CAMERA_INT16: (6, ">h", 2),
+    CAMERA_FIXED16: (6, ">h", 2),
+    CAMERA_INT32: (8, ">i", 4),
+}
+
+
+def _ccdp(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # Camera, category, parameter, data type; element counts per size at
+    # 4 (8 bit), 6 (16 bit), 8 (32 bit); values from 16. Checked on a Mini
+    # Extreme: the switcher echoes every camera command this way.
+    _need(data, 16, "CCdP")
+    camera, category, parameter, kind = data[0], data[1], data[2], data[3]
+    layout = _CAMERA_FORMATS.get(kind)
+    if layout is None or not 1 <= camera <= MAX_CAMERAS:
+        return set()
+    count_at, fmt, size = layout
+    count = _u16(data, count_at)
+    if count > MAX_CAMERA_VALUES or len(data) < 16 + count * size:
+        return set()
+    values = tuple(struct.unpack_from(fmt, data, 16 + i * size)[0] for i in range(count))
+    params = state.cameras.setdefault(camera, {})
+    key = (category, parameter)
+    if key not in params and len(params) >= MAX_CAMERA_PARAMETERS:
+        return set()
+    return AtemState._set(params, key, values, ("camera", camera))
+
+
 def _warn(state: AtemState, data: bytes) -> set[ChangeKey]:
     state.message = clean_text(data, MAX_MESSAGE_LENGTH)
     state.message_count += 1
@@ -734,6 +819,13 @@ _HANDLERS: dict[str, Callable[[AtemState, bytes], set[ChangeKey]]] = {
     "TrPs": _trps,
     "TrSS": _trss,
     "FtbS": _ftbs,
+    "TMxP": _transition_rate(0, "TMxP"),
+    "TDpP": _transition_rate(1, "TDpP"),
+    "TWpP": _transition_rate(2, "TWpP"),
+    "TDvP": _transition_rate(3, "TDvP"),
+    "FtbP": _ftbp,
+    "SRSS": _srss,
+    "CCdP": _ccdp,
     "AuxS": _auxs,
     "KeOn": _keon,
     "DskS": _dsks,
