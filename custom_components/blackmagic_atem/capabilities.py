@@ -51,6 +51,8 @@ class Capabilities:
     clips: dict[int, str] = field(default_factory=dict)
     # Camera ids (one per external input), for choosing cameras.
     cameras: list[int] = field(default_factory=list)
+    # Transition styles the switcher has: mix, dip, wipe always; DVE and stinger when present.
+    transition_styles: list[int] = field(default_factory=lambda: [0, 1, 2, 3])
 
     @classmethod
     def from_state(cls, state: AtemState) -> Capabilities:
@@ -99,6 +101,7 @@ class Capabilities:
             stills=dict(sorted(state.stills.items())),
             clips=dict(sorted(state.clips.items())),
             cameras=state.camera_ids(),
+            transition_styles=_transition_styles(state),
         )
 
     def structure(self) -> tuple[Any, ...]:
@@ -146,6 +149,13 @@ class Capabilities:
     def label(self, source_id: int) -> str:
         """Display name of a source."""
         return self.labels.get(source_id, f"Source {source_id}")
+
+
+def _transition_styles(state: AtemState) -> list[int]:
+    topology = state.topology
+    if topology is None:
+        return [0, 1, 2, 3]
+    return [0, 1, 2] + ([3] if topology.dves else []) + ([4] if topology.stingers else [])
 
 
 def unique_labels(state: AtemState) -> dict[int, str]:

@@ -271,6 +271,9 @@ async def test_change_callback_errors_are_contained(
     endpoint.reliable(build_command("PrvI", bytes([0, 0, 0, 7]) + bytes(4)))
     assert "listener bug" in caplog.text
     assert client.connected
+    # Only the first one gets a traceback: no log flood.
+    endpoint.reliable(build_command("PrvI", bytes([0, 0, 0, 8]) + bytes(4)))
+    assert caplog.text.count("RuntimeError: listener bug") == 1
     await client.disconnect()
 
 

@@ -208,6 +208,46 @@ async def test_zeroconf_known_switcher_new_ip(
     assert mock_config_entry.data[CONF_HOST] == "192.0.2.77"
 
 
+@pytest.mark.usefixtures("no_mdns")
+@pytest.mark.parametrize("capture", ["production_studio_4k", None])
+async def test_zeroconf_new_ip_not_confirmed(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, capture: str | None
+) -> None:
+    """A faked announcement does not move the entry: the new address must confirm the id."""
+    mock_config_entry.add_to_hass(hass)
+    if capture is None:
+        FakeClient.reachable = False
+    else:
+        FakeClient.capture = capture
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF}, data=_zeroconf(host="192.0.2.66")
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unverified_address"
+    assert mock_config_entry.data[CONF_HOST] == HOST
+
+
+@pytest.mark.parametrize(
+    "host", ["10.0.0.5", "fe80::1", "atem.local", "atem-4k.studio.lan.", "ATEM1"]
+)
+def test_valid_hosts(host: str) -> None:
+    """Addresses and host names are accepted."""
+    from custom_components.blackmagic_atem.config_flow import _valid_host
+
+    assert _valid_host(host)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["bad host", "-atem", "atem-", "a..b", "http://atem", "atem/x", "atem;rm", "x" * 254, ""],
+)
+def test_invalid_hosts(host: str) -> None:
+    """Anything else is refused."""
+    from custom_components.blackmagic_atem.config_flow import _valid_host
+
+    assert not _valid_host(host)
+
+
 async def test_reconfigure(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
     """Change the address of the same switcher."""
     mock_config_entry.add_to_hass(hass)

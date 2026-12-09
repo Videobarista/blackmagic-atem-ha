@@ -234,3 +234,11 @@ def camera_control(
     data = data.ljust(max(8, (len(data) + 7) // 8 * 8), b"\0")
     header = struct.pack(">BBBBBx5H", camera, category, parameter, 0, kind, *counts)
     return build_command("CCmd", header + data)
+
+
+def transition_style(me: int, style: int) -> bytes:
+    """Select the transition style of an M/E: mix 0, dip 1, wipe 2, DVE 3, stinger 4."""
+    me = _index(me, MAX_MIX_EFFECTS, "M/E")
+    style = _index(style, 5, "transition style")
+    # Field mask 1 = style; the next-transition selection is left alone.
+    return build_command("CTTp", bytes([1, me, style, 0]))

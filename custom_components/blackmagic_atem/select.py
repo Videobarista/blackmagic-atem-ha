@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
-from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, commands
+from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, TRANSITION_STYLES, commands
 from .atem.state import CAMERA_INT8
 from .camera import DETAIL_KEY, DETAIL_OPTIONS, DETAIL_PARAMETER
 from .const import SECTION_AUDIO, SECTION_CAMERA, SECTION_MEDIA, SECTION_SWITCHING
@@ -36,6 +36,7 @@ async def async_setup_entry(
         for me in range(caps.mix_effects):
             entities.append(MeSourceSelect(hub, me, "program"))
             entities.append(MeSourceSelect(hub, me, "preview"))
+            entities.append(TransitionStyleSelect(hub, me))
         entities.extend(AuxSelect(hub, aux) for aux in range(caps.aux_outputs))
         for multiviewer in range(caps.multiviewers):
             entities.extend(
@@ -273,3 +274,31 @@ class CameraDetailSelect(AtemEntity, SelectEntity):
                 self._camera, *DETAIL_PARAMETER, CAMERA_INT8, (DETAIL_OPTIONS[option],)
             )
         )
+
+
+class TransitionStyleSelect(AtemEntity, SelectEntity):
+    """Transition style of an M/E: the styles this switcher has (mix, dip, wipe, DVE, stinger)."""
+
+    _section = SECTION_SWITCHING
+
+    _attr_icon = "mdi:transition"
+    _attr_translation_key = "transition_style"
+
+    def __init__(self, hub: AtemHub, me: int) -> None:
+        # New key: the sensor of earlier versions is removed, not reused.
+        super().__init__(hub, f"me{me + 1}_style", f"ME{me + 1} Transition style")
+        self._me = me
+        self._listen = (("transition", me),)
+        self._attr_options = [TRANSITION_STYLES[style] for style in hub.caps.transition_styles]
+
+    @property
+    def current_option(self) -> str | None:
+        """The selected style."""
+        style = self.hub.client.state.transition_style.get(self._me)
+        name = None if style is None else TRANSITION_STYLES.get(style)
+        return name if name in self.options else None
+
+    async def async_select_option(self, option: str) -> None:
+        """Select the style (Cut and Auto then use it)."""
+        style = next(code for code, name in TRANSITION_STYLES.items() if name == option)
+        await self.hub.async_send(commands.transition_style(self._me, style))

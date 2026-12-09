@@ -9,6 +9,7 @@
 [![IoT class](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FVideobarista%2Fblackmagic-atem-ha%2Fmain%2Fcustom_components%2Fblackmagic_atem%2Fmanifest.json&query=%24.iot_class&label=IoT%20class&color=41BDF5)](#local-only)
 [![Quality scale: Bronze](https://img.shields.io/badge/quality%20scale-aligned%20with%20Bronze-cd7f32.svg)](#quality-scale)
 [![Tests](https://github.com/Videobarista/blackmagic-atem-ha/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-atem-ha/actions/workflows/tests.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Videobarista/blackmagic-atem-ha/badge)](https://scorecard.dev/viewer/?uri=github.com/Videobarista/blackmagic-atem-ha)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Videobarista/blackmagic-atem-ha?sort=semver)](https://github.com/Videobarista/blackmagic-atem-ha/releases)
 
@@ -75,7 +76,8 @@ the device page, which sorts by name, lists each section's entities together.
 - **ME*n* Fade to black** (switch).
 - **ME*n* Key *k*** (switches): upstream keyers on air.
 - **DSK *k*** (switches): downstream keyers on air.
-- **ME*n* In transition** (binary sensor), **ME*n* Transition style** and **ME*n* Next transition** (sensors).
+- **ME*n* Transition style** (select): mix, dip, wipe, and DVE and stinger on models that have them. Cut and Auto use the selected style.
+- **ME*n* In transition** (binary sensor) and **ME*n* Next transition** (sensor).
 - **ME*n* Transition rate** (number, frames): the rate of the selected transition style (mix, dip, wipe or DVE), with the duration as `seconds:frames` and the style as attributes. Unavailable while a stinger is selected, since that runs its clip. **ME*n* Fade to black rate** (number, frames).
 - **Macro *nnn* *name*** (buttons): one per recorded macro, named after it and following renames; new macros appear without a restart. **Stop macro** (button) and **Macro running** (sensor).
 - **Multiview *m* Window *nn*** (selects): disabled by default, since there are many. Enable the ones you need. Some models keep their preview and program windows fixed; the switcher then ignores a change.
@@ -222,7 +224,13 @@ The ATEM control protocol has no password and no encryption: anyone on the same 
 - **Untrusted device data**: every packet and command is length-checked; malformed packets are counted and dropped; indexes are checked against the layout the switcher reported; the number of sources, macros, outputs and windows is capped; texts are cleaned of control characters and length-limited; the buffer for out-of-order packets and the queue of unacknowledged commands are bounded. A broken or fake switcher cannot make the integration grow without limit or crash Home Assistant.
 - **Validated commands**: every value sent to the switcher is range-checked before it is encoded.
 - **Stream key stays in the switcher**: the integration starts and stops streaming but never decodes, stores or shows the stream service settings or key.
-- **Diagnostics** redact the address and unique id.
+- **Checked input**: the host must be an IP address or a valid host name; ports, numbers and options are range-checked by Home Assistant and again before encoding.
+- **Announcements are verified**: when an mDNS announcement says a known switcher moved to a new address, the integration first connects to that address and only follows it when the switcher there reports the same unique id. A faked announcement cannot redirect Home Assistant to another device.
+- **No log floods**: an unexpected error while handling switcher data is logged once per session with its traceback, then only at debug level.
+- **Diagnostics** redact the address and unique id (on older models the unique id is the network card's MAC address).
+- **Signed release assets**: every release gets a zip of the integration with a signed SLSA provenance file, built by a GitHub workflow from the tagged code.
+
+What the integration cannot do: the ATEM protocol itself has **no password and no encryption**. Anyone on the same network can control the switcher, including starting a live stream. Put AV equipment in its own network segment (VLAN), allow UDP 9910 only from Home Assistant and your ATEM Software Control computers, keep the switcher unreachable from the internet (no port forwarding), and use fixed DHCP reservations.
 
 The real protection is the network. Put switchers, panels and the computers that run ATEM Software Control in their own VLAN, allow only those and Home Assistant to reach UDP 9910, and block connections from the switchers to other networks and the internet.
 

@@ -14,7 +14,6 @@ from .atem import (
     DISK_STATES,
     RECORDING_STATES,
     STREAMING_STATES,
-    TRANSITION_STYLES,
     VIDEO_MODES,
     recording_error,
     recording_state,
@@ -52,7 +51,6 @@ async def async_setup_entry(
     if SECTION_SWITCHING in hub.sections:
         entities.append(MacroRunningSensor(hub))
         for me in range(caps.mix_effects):
-            entities.append(TransitionStyleSensor(hub, me))
             entities.append(NextTransitionSensor(hub, me))
     async_add_entities(entities)
 
@@ -150,28 +148,6 @@ class MacroRunningSensor(AtemEntity, SensorEntity):
         if index is None:
             return "idle"
         return self.hub.caps.macros.get(index) or f"Macro {index + 1}"
-
-
-class TransitionStyleSensor(AtemEntity, SensorEntity):
-    """Transition style of an M/E (mix, dip, wipe, DVE, stinger)."""
-
-    _section = SECTION_SWITCHING
-
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [*TRANSITION_STYLES.values(), "unknown"]
-    _attr_icon = "mdi:transition"
-    _attr_translation_key = "transition_style"
-
-    def __init__(self, hub: AtemHub, me: int) -> None:
-        super().__init__(hub, f"me{me + 1}_transition_style", f"ME{me + 1} Transition style")
-        self._me = me
-        self._listen = (("transition", me),)
-
-    @property
-    def native_value(self) -> str | None:
-        """Style name."""
-        style = self.hub.client.state.transition_style.get(self._me)
-        return None if style is None else TRANSITION_STYLES.get(style, "unknown")
 
 
 class NextTransitionSensor(AtemEntity, SensorEntity):

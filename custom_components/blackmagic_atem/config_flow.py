@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from ipaddress import ip_address
 import logging
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -110,9 +112,19 @@ def _reconfigure_schema(host: str, port: int, sections: list[str]) -> vol.Schema
     return _host_schema(host, port).extend(_sections_schema(sections).schema)
 
 
+# A host name: dot-separated labels of letters, digits and hyphens (RFC 1123).
+_HOSTNAME = re.compile(
+    r"(?=.{1,253}\.?$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)(?:\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*\.?"
+)
+
+
 def _valid_host(host: str) -> bool:
-    """An IP address or host name: 1-253 printable characters without spaces."""
-    return 0 < len(host) <= 253 and all(ch.isprintable() and not ch.isspace() for ch in host)
+    """An IPv4/IPv6 address or a valid host name, nothing else."""
+    try:
+        ip_address(host)
+    except ValueError:
+        return _HOSTNAME.fullmatch(host) is not None
+    return True
 
 
 async def _probe(host: str, port: int) -> tuple[str, str | None, dict[int, str]]:
@@ -163,6 +175,14 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
             return unique_id
         return None
 
+    async def _async_confirms_id(self, host: str, port: int, unique_id: str) -> bool:
+        """True when the switcher at host reports this unique id."""
+        try:
+            _title, reported, _cameras = await _probe(host, port)
+        except AtemConnectionError:
+            return False
+        return normalize_unique_id(reported) == normalize_unique_id(unique_id)
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the switcher's address."""
         errors: dict[str, str] = {}
@@ -192,11 +212,17 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
         if unique_id is None:
             return self.async_abort(reason="no_unique_id")
         host = discovery_info.host
+        port = discovery_info.port or DEFAULT_PORT
         await self.async_set_unique_id(unique_id)
-        # A known switcher with a new IP address: update it, no new device.
+        # A known switcher with a new IP address: update it, no new device. An
+        # announcement is easy to fake, so the new address must confirm the id.
+        entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id)
+        if entry is not None and entry.data.get(CONF_HOST) != host:
+            if not await self._async_confirms_id(host, entry.data.get(CONF_PORT, port), unique_id):
+                return self.async_abort(reason="unverified_address")
         self._abort_if_unique_id_configured(updates={CONF_HOST: host})
         self._host = host
-        self._port = discovery_info.port or DEFAULT_PORT
+        self._port = port
         name = (
             clean_text(str(discovery_info.properties.get("name", "")).encode())
             or (discovery_info.name.split(".", 1)[0])

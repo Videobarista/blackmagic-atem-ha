@@ -466,3 +466,10 @@ def test_frame_rates() -> None:
     assert frame_rate(13) == 59.94
     assert frame_rate(None) is None
     assert frame_rate(99) is None
+
+
+def test_transition_style_command() -> None:
+    """CTTp with field mask 1 (style), as both switchers accepted it."""
+    assert commands.transition_style(1, 2) == build_command("CTTp", bytes([1, 1, 2, 0]))
+    with pytest.raises(ValueError):
+        commands.transition_style(0, 5)

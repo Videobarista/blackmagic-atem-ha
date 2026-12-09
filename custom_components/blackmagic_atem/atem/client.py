@@ -101,6 +101,7 @@ class AtemClient:
         self.last_error: str | None = None
         self.stats: dict[str, int] = {}
         self._on_change = on_change
+        self._callback_error_logged = False
         self._on_disconnect = on_disconnect
         self._hello_timeout = hello_timeout
         self._hello_attempts = hello_attempts
@@ -147,6 +148,7 @@ class AtemClient:
             self._close_transport()
             raise
         self._connected = True
+        self._callback_error_logged = False
         self._watchdog = loop.create_task(self._watchdog_loop())
 
     async def disconnect(self) -> None:
@@ -291,7 +293,13 @@ class AtemClient:
             try:
                 self._on_change(changes)
             except Exception:
-                _LOGGER.exception("Error while handling a state change from %s", self.host)
+                # Once per session with the traceback, then quietly: a bug that
+                # hits every packet must not flood the log.
+                if not self._callback_error_logged:
+                    self._callback_error_logged = True
+                    _LOGGER.exception("Error while handling a state change from %s", self.host)
+                else:
+                    _LOGGER.debug("Error while handling a state change from %s", self.host)
 
     def _process(self, packet: Packet) -> set[ChangeKey]:
         try:

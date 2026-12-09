@@ -59,7 +59,8 @@
       "not_atem": "This device is not an ATEM switcher.",
       "no_unique_id": "The switcher did not announce a unique id. Add it by hand with its IP address.",
       "reconfigure_successful": "The settings were updated.",
-      "wrong_device": "This address belongs to a different switcher."
+      "wrong_device": "This address belongs to a different switcher.",
+      "unverified_address": "An announcement moved this switcher to a new address, but nothing at that address confirmed it, so the address was not changed."
     }
   },
   "options": {
@@ -96,16 +97,6 @@
   },
   "entity": {
     "sensor": {
-      "transition_style": {
-        "state": {
-          "mix": "Mix",
-          "dip": "Dip",
-          "wipe": "Wipe",
-          "dve": "DVE",
-          "stinger": "Stinger",
-          "unknown": "Unknown"
-        }
-      },
       "streaming": {
         "state": {
           "idle": "Idle",
@@ -138,6 +129,15 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High"
+        }
+      },
+      "transition_style": {
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger"
         }
       }
     }

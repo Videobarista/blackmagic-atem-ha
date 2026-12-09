@@ -88,7 +88,7 @@ async def test_setup_creates_entities(
     assert hass.states.get(entity_id(hass, "sensor", "recording")).state == "idle"
     assert hass.states.get(entity_id(hass, "sensor", "macro_running")).state == "idle"
     assert hass.states.get(entity_id(hass, "sensor", "me1_next_transition")).state == "Background"
-    assert hass.states.get(entity_id(hass, "sensor", "me1_transition_style")).state == "mix"
+    assert hass.states.get(entity_id(hass, "select", "me1_style")).state == "mix"
     assert hass.states.get(entity_id(hass, "button", "macro1")).name.endswith("Macro 001 Macro 1")
     # Multiview windows exist but are disabled by default.
     mv = er.async_get(hass).async_get(entity_id(hass, "select", "mv1_window1"))
@@ -206,7 +206,7 @@ async def test_transition_and_macro_updates(
     assert (
         hass.states.get(entity_id(hass, "sensor", "me1_next_transition")).state == "Key 1 + Key 2"
     )
-    assert hass.states.get(entity_id(hass, "sensor", "me1_transition_style")).state == "dve"
+    assert hass.states.get(entity_id(hass, "select", "me1_style")).state == "dve"
 
 
 async def test_new_macro_adds_button(
@@ -831,3 +831,28 @@ async def test_options_flow_cameras_loaded(
     await hass.async_block_till_done()
     assert mock_config_entry.options["cameras"] == ["1"]
     assert hass.states.get(entity_id(hass, "number", "camera1_iris")) is not None
+
+
+async def test_transition_style_select(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Only the styles the switcher has; the old sensor is removed."""
+    mock_config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor", DOMAIN, f"{MINI_UID}_me1_transition_style", config_entry=mock_config_entry
+    )
+    client = await setup(hass, mock_config_entry)
+    assert (
+        registry.async_get_entity_id("sensor", DOMAIN, f"{MINI_UID}_me1_transition_style") is None
+    )
+    style = entity_id(hass, "select", "me1_style")
+    # The Mini Extreme has a DVE but no stinger.
+    assert hass.states.get(style).attributes["options"] == ["mix", "dip", "wipe", "dve"]
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": style, "option": "wipe"}, blocking=True
+    )
+    assert client.sent[-1] == commands.transition_style(0, 2)
+    client.push("TrSS", bytes([0, 4, 1, 4, 1]))
+    await flush(hass)
+    assert hass.states.get(style).state == "unknown"

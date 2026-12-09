@@ -59,7 +59,8 @@
       "not_atem": "Dit apparaat is geen ATEM-mixer.",
       "no_unique_id": "De mixer meldde geen unieke ID. Voeg hem met de hand toe via zijn IP-adres.",
       "reconfigure_successful": "De instellingen zijn bijgewerkt.",
-      "wrong_device": "Dit adres hoort bij een andere mixer."
+      "wrong_device": "Dit adres hoort bij een andere mixer.",
+      "unverified_address": "Een melding op het netwerk verplaatste deze mixer naar een nieuw adres, maar dat adres bevestigde het niet. Het adres is niet aangepast."
     }
   },
   "options": {
@@ -96,16 +97,6 @@
   },
   "entity": {
     "sensor": {
-      "transition_style": {
-        "state": {
-          "mix": "Mix",
-          "dip": "Dip",
-          "wipe": "Wipe",
-          "dve": "DVE",
-          "stinger": "Stinger",
-          "unknown": "Onbekend"
-        }
-      },
       "streaming": {
         "state": {
           "idle": "Inactief",
@@ -138,6 +129,15 @@
           "low": "Laag",
           "medium": "Middel",
           "high": "Hoog"
+        }
+      },
+      "transition_style": {
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger"
         }
       }
     }
