@@ -11,7 +11,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from .atem import AtemState, power_supply_count
+from .atem import (
+    AUDIO_PORT_NAMES,
+    CLASSIC_MIX_OPTIONS,
+    FAIRLIGHT_MIX_OPTIONS,
+    AtemState,
+    power_supply_count,
+)
 
 
 @dataclass
@@ -38,6 +44,11 @@ class Capabilities:
     multiview_sources: list[int] = field(default_factory=list)
     macros: dict[int, str] = field(default_factory=dict)
     macro_slots: int = 0
+    # Audio channels: {"key", "kind", "index", "source", "label", "options"}.
+    audio: list[dict[str, Any]] = field(default_factory=list)
+    media_players: int = 0
+    stills: dict[int, str] = field(default_factory=dict)
+    clips: dict[int, str] = field(default_factory=dict)
 
     @classmethod
     def from_state(cls, state: AtemState) -> Capabilities:
@@ -81,6 +92,10 @@ class Capabilities:
             multiview_sources=sorted(s.source_id for s in state.sources_for_multiview()),
             macros={macro.index: macro.name for macro in state.macros_in_use()},
             macro_slots=state.macro_slots or 0,
+            audio=audio_channels(state),
+            media_players=topology.media_players if topology else len(state.media_players),
+            stills=dict(sorted(state.stills.items())),
+            clips=dict(sorted(state.clips.items())),
         )
 
     def structure(self) -> tuple[Any, ...]:
@@ -95,6 +110,8 @@ class Capabilities:
             self.power_supplies,
             self.has_streaming,
             self.has_recording,
+            tuple(channel["key"] for channel in self.audio),
+            self.media_players,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -110,7 +127,15 @@ class Capabilities:
 
         known = {name for name in cls.__dataclass_fields__}
         values = {k: v for k, v in data.items() if k in known}
-        for name in ("keyers", "labels", "me_sources", "aux_sources", "macros"):
+        for name in (
+            "keyers",
+            "labels",
+            "me_sources",
+            "aux_sources",
+            "macros",
+            "stills",
+            "clips",
+        ):
             values[name] = int_keys(values.get(name))
         values["product_name"] = str(values.get("product_name") or "ATEM")
         return cls(**values)
@@ -129,3 +154,62 @@ def unique_labels(state: AtemState) -> dict[int, str]:
         source_id: source.label if counts[source.label] == 1 else f"{source.label} ({source_id})"
         for source_id, source in sorted(state.sources.items())
     }
+
+
+def audio_label(state: AtemState, index: int, source_type: int, port_type: int) -> str:
+    """Name of an audio input: its video source, media player, mic or connector."""
+    if source_type == 1:
+        return f"Media Player {index - 2000 if 2000 < index < 3000 else index}"
+    if source_type == 0 and index in state.sources:
+        return state.sources[index].label
+    if 1300 < index < 1400:
+        return f"Mic {index - 1300}"
+    port = AUDIO_PORT_NAMES.get(port_type)
+    if port:
+        return port if index % 100 <= 1 else f"{port} {index % 100}"
+    return f"Audio {index}"
+
+
+def audio_channels(state: AtemState) -> list[dict[str, Any]]:
+    """Audio channels with their mix options (classic or Fairlight)."""
+    channels: list[dict[str, Any]] = []
+    for index, audio in sorted(state.classic_audio.items()):
+        options = ["off", "on"] if audio.source_type == 2 else list(CLASSIC_MIX_OPTIONS.values())
+        channels.append(
+            {
+                "key": f"audio_{index}",
+                "kind": "classic",
+                "index": index,
+                "source": None,
+                "label": audio_label(state, index, audio.source_type, audio.port_type),
+                "options": options,
+            }
+        )
+    by_input: dict[int, list[int]] = {}
+    for index, source in sorted(state.fairlight_sources):
+        by_input.setdefault(index, []).append(source)
+    for index, sources in sorted(by_input.items()):
+        audio = state.fairlight_inputs.get(index)
+        label = audio_label(
+            state, index, audio.source_type if audio else 0, audio.port_type if audio else 0
+        )
+        for position, source in enumerate(sorted(sources)):
+            suffix = ""
+            if len(sources) == 2:
+                suffix = " L" if position == 0 else " R"
+            elif len(sources) > 2:
+                suffix = f" {position + 1}"
+            supported = state.fairlight_sources[(index, source)].supported_mix_options
+            channels.append(
+                {
+                    "key": f"audio_{index}_{abs(source)}",
+                    "kind": "fairlight",
+                    "index": index,
+                    "source": source,
+                    "label": label + suffix,
+                    "options": [
+                        name for bit, name in FAIRLIGHT_MIX_OPTIONS.items() if supported & bit
+                    ],
+                }
+            )
+    return channels

@@ -148,8 +148,11 @@ def test_state_mini_extreme() -> None:
     assert 11001 in aux[0] and 11002 not in aux[0]
     assert 11002 in aux[1] and 11001 not in aux[1]
     assert 11001 not in aux[2] and 11002 not in aux[2]
-    assert state.streaming == (1, 514)
-    assert state.recording == (0, 0)
+    assert state.streaming == 1
+    assert state.recording == 0
+    assert state.recording_time_available is None
+    assert len(state.fairlight_sources) == 11
+    assert state.stills == {0: "Still 1", 1: "Still 2", 2: "Still 3", 3: "Still 4"}
     assert [m.index for m in state.macros_in_use()] == [0, 1, 2, 95]
 
 
@@ -265,3 +268,97 @@ def test_helpers() -> None:
     assert normalize_unique_id(" 7C2E0D080C80 ") == "7c2e0d080c80"
     assert normalize_unique_id("not-hex!") is None
     assert normalize_unique_id(None) is None
+
+
+def test_status_flags() -> None:
+    """Streaming and recording flag words."""
+    from custom_components.blackmagic_atem.atem import (
+        recording_error,
+        recording_state,
+        streaming_error,
+        streaming_state,
+    )
+
+    assert streaming_state(0x01) == "idle"
+    assert streaming_state(0x02) == "connecting"
+    assert streaming_state(0x04) == "streaming"
+    assert streaming_state(0x24) == "stopping"
+    assert streaming_error(0x01) is None
+    assert streaming_error(0x11) == "invalid_state"
+    assert streaming_error(0x8001) == "unknown"
+    assert recording_state(0x00) == "idle"
+    assert recording_state(0x03) == "recording"
+    assert recording_state(0x81) == "stopping"
+    assert recording_error(0x00) == "no_media"
+    assert recording_error(0x02) == "none"
+    assert recording_error(0x10) == "media_unformatted"
+    assert recording_error(0x04) == "media_full"
+    assert recording_error(0x08) == "media_error"
+    assert recording_error(0x22) == "dropping_frames"
+    assert recording_error(0x8000) == "unknown"
+
+
+def test_new_decoders_and_caps() -> None:
+    """Disks, audio and media pool updates; caps and deletes."""
+    state = state_from_capture("mini_extreme")
+    disk = struct.pack(">II", 1, 60) + struct.pack(">H", 4) + b"SSD".ljust(64, b"\0")
+    assert state.apply("RTMD", disk) == {("recording",)}
+    assert state.apply("RTMD", disk) == set()
+    assert state.apply("RTMD", struct.pack(">II", 1, 0) + struct.pack(">H", 0x20)) == {
+        ("recording",)
+    }
+    assert state.apply("RTMD", struct.pack(">II", 1, 0) + struct.pack(">H", 0x20)) == set()
+    for disk_id in range(20):
+        state.apply("RTMD", struct.pack(">II", disk_id, 0) + struct.pack(">H", 1))
+    assert len(state.recording_disks) == 8
+    assert state.apply("RTMS", struct.pack(">HHI", 2, 0, 600)) == {("recording",)}
+    assert state.recording_time_available == 600
+    assert state.apply("FASD", struct.pack(">H", 1) + bytes(6) + struct.pack(">q", -256)) == {
+        ("audio_inputs",)
+    }
+    assert state.apply("FASD", struct.pack(">H", 1) + bytes(6) + struct.pack(">q", -256)) == set()
+    assert state.apply("MPfe", bytes([0, 0, 0, 1, 0]) + bytes(19)) == {("media_pool",)}
+    assert state.apply("MPfe", bytes([0, 0, 0, 1, 0]) + bytes(19)) == set()
+    assert state.apply("MPfe", bytes([1, 0, 0, 1, 1]) + bytes(19)) == set()
+    assert state.apply("MPCS", bytes([0, 0]) + bytes(66)) == set()
+    assert state.apply("MPCE", bytes([5, 1, 0, 0])) == set()
+    assert state.apply("MPCS", bytes([20, 1]) + bytes(66)) == set()
+    assert state.apply("MPfe", bytes([0, 0, 0x01, 0x00, 1]) + bytes(19)) == set()
+    classic = AtemState()
+    data = struct.pack(">HB", 1001, 2) + bytes(3) + struct.pack(">HB", 0x20, 1)
+    assert classic.apply("AMIP", data) == {("audio_inputs",), ("audio", 1001)}
+    assert classic.apply("AMIP", data) == set()
+    for index in range(300):
+        classic.apply("AMIP", struct.pack(">HB", index + 2000, 0) + bytes(6))
+        classic.apply("FAIP", struct.pack(">HB", index, 0) + bytes(5))
+    assert len(classic.classic_audio) == 256
+    assert len(classic.fairlight_inputs) == 256
+    many = AtemState()
+    for source in range(600):
+        many.apply("FASP", struct.pack(">H", 1) + bytes(6) + struct.pack(">q", source) + bytes(34))
+    assert len(many.fairlight_sources) == 512
+
+
+def test_new_commands() -> None:
+    """Streaming, recording, audio and media player commands."""
+    assert commands.streaming(True) == build_command("StrR", bytes([1, 0, 0, 0]))
+    assert commands.recording(False) == build_command("RcTM", bytes(4))
+    cami = commands.classic_audio_mix_option(1001, 2)
+    assert cami == build_command("CAMI", bytes([1, 0, 0x03, 0xE9, 2]) + bytes(7))
+    cfsp = commands.fairlight_mix_option(1, -256, 4)
+    assert len(cfsp) == 8 + 48
+    assert cfsp[8:12] == bytes([0x01, 0x00, 0x00, 0x01])
+    assert struct.unpack_from(">q", cfsp, 16)[0] == -256
+    assert cfsp[8 + 44] == 4
+    assert commands.media_player_still(1, 3) == build_command(
+        "MPSS", bytes([3, 1, 1, 3, 0, 0, 0, 0])
+    )
+    assert commands.media_player_clip(0, 1) == build_command(
+        "MPSS", bytes([5, 0, 2, 0, 1, 0, 0, 0])
+    )
+    with pytest.raises(ValueError):
+        commands.fairlight_mix_option(1, -256, 3)
+    with pytest.raises(ValueError):
+        commands.fairlight_mix_option(1, 2**64, 2)
+    with pytest.raises(ValueError):
+        commands.classic_audio_mix_option(1, 3)

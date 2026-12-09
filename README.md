@@ -25,8 +25,9 @@ no extra Python packages, no cloud.
 
 ## Status
 
-Version 0.1 covers the **Switching** section. Audio (classic and Fairlight),
-media and camera control follow in later versions.
+Version 0.2 covers **Switching**, **Audio** (on/off and audio follow video per
+input, classic and Fairlight), **Media** (media player contents) and **on
+air/record** with their status. Camera control follows in a later version.
 
 Tested on real hardware:
 
@@ -52,7 +53,10 @@ a 4 M/E Constellation each get exactly their own set.
 - **Power supply** (binary sensor): one per power input; two on models with dual supplies.
 - **Video mode** (sensor), for example `1080p25`.
 - **Mixer message** (sensor): the switcher's own remarks, see [Mixer messages](#mixer-messages).
-- **Streaming** and **Recording** status (sensors), on models that stream or record.
+- **IP address** (sensor): the address in use, with the port and the switcher's unique id as attributes. The unique id is also shown as the device's serial number.
+- On models that stream or record:
+  - **On air** (switch) starts and stops streaming with the stream settings stored in the switcher (set them up in ATEM Software Control); **Streaming** (sensor): idle, connecting, streaming or stopping.
+  - **Record** (switch) starts and stops recording; **Recording** (sensor): idle, recording or stopping, with the disk situation (`disk_status`: none, no_media, media_full, media_unformatted, ...) and the connected disks as attributes; **Recording time left** (sensor, minutes).
 
 **Switching section**
 - **ME*n* Program** and **ME*n* Preview** (selects): the dropdown lists the sources this M/E accepts.
@@ -65,9 +69,15 @@ a 4 M/E Constellation each get exactly their own set.
 - **Macro *nnn* *name*** (buttons): one per recorded macro, named after it and following renames; new macros appear without a restart. **Stop macro** (button) and **Macro running** (sensor).
 - **Multiview *m* Window *nn*** (selects): disabled by default, since there are many. Enable the ones you need. Some models keep their preview and program windows fixed; the switcher then ignores a change.
 
+**Audio section** (off by default)
+- **Audio *input*** (selects): off, on or AFV (audio follow video) per audio input, for the classic audio mixer and for Fairlight. Inputs that cannot follow video (microphone, XLR, RCA) only offer off and on. A Fairlight input split into dual mono gets one entity per side (L and R).
+
+**Media section** (off by default)
+- **Media player *n*** (selects): which still or clip from the media pool the media player holds.
+
 ## Requirements
 - An ATEM switcher with a network connection, reachable from Home Assistant on UDP port 9910.
-- Home Assistant 2025.2 or newer.
+- Home Assistant 2025.8 or newer.
 - A free client slot on the switcher. ATEMs accept a limited number of simultaneous connections (panels, ATEM Software Control, this integration); each Home Assistant switcher entry uses one.
 
 ## Installation (HACS)
@@ -82,7 +92,7 @@ Manual install also works: copy `custom_components/blackmagic_atem` to your `con
 ## Setup
 - **Discovered**: switchers on the same network show up under Settings → Devices & Services as discovered. Newer models announce themselves as `_switcher_ctrl._udp`, older ones as `_blackmagic._tcp` with `class=AtemSwitcher`. Other Blackmagic gear on the network (HyperDecks, SmartScopes, cameras) is ignored.
 - **By hand**: Settings → Devices & Services → *Add integration* → **Blackmagic ATEM**, then enter the IP address.
-- Choose the **sections** that get entities. You can change them later under *Configure*.
+- Choose the **sections** that get entities: Switching is on by default, Audio and Media are off, so a big switcher does not flood Home Assistant with entities you do not use. You can change them later under *Configure*.
 - The switcher's **unique id** (from its mDNS record, or from the switcher itself on newer firmware) identifies it. When it gets a new IP address, discovery updates the existing entry instead of adding a second device. To change the address yourself, use *Reconfigure* on the entry.
 
 ## Removal
@@ -166,6 +176,7 @@ The ATEM control protocol has no password and no encryption: anyone on the same 
 - **Outbound only**: one UDP socket per switcher, connected to the configured address, so the operating system drops datagrams from anyone else. When a switcher is added by hand, one question is sent to the same address on its mDNS port to read its unique id. The integration listens on no ports, stores no credentials and has no external Python dependencies.
 - **Untrusted device data**: every packet and command is length-checked; malformed packets are counted and dropped; indexes are checked against the layout the switcher reported; the number of sources, macros, outputs and windows is capped; texts are cleaned of control characters and length-limited; the buffer for out-of-order packets and the queue of unacknowledged commands are bounded. A broken or fake switcher cannot make the integration grow without limit or crash Home Assistant.
 - **Validated commands**: every value sent to the switcher is range-checked before it is encoded.
+- **Stream key stays in the switcher**: the integration starts and stops streaming but never decodes, stores or shows the stream service settings or key.
 - **Diagnostics** redact the address and unique id.
 
 The real protection is the network. Put switchers, panels and the computers that run ATEM Software Control in their own VLAN, allow only those and Home Assistant to reach UDP 9910, and block connections from the switchers to other networks and the internet.

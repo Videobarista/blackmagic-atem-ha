@@ -20,7 +20,7 @@
       },
       "sections": {
         "title": "Onderdelen",
-        "description": "Kies voor welke onderdelen van de mixer entities komen. Verbinding, model, voedingen, videoformaat, mixermeldingen en de streaming-/opnamestatus zijn er altijd. Meer onderdelen volgen in latere versies; je kunt dit later aanpassen via Configureren.",
+        "description": "Kies voor welke onderdelen van de mixer entities komen. Audio en media staan standaard uit, zodat een grote mixer Home Assistant niet overspoelt. Verbinding, model, IP-adres, voedingen, videoformaat, mixermeldingen en on air/opnemen met hun status zijn er altijd. Camerabesturing volgt in een latere versie; je kunt dit later aanpassen via Configureren.",
         "data": {
           "sections": "Onderdelen"
         }
@@ -65,7 +65,9 @@
   "selector": {
     "sections": {
       "options": {
-        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSK's, aux, multiview, macro's)"
+        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSK's, aux, multiview, macro's)",
+        "audio": "Audio (aan/uit en audio follow video per ingang, klassiek en Fairlight)",
+        "media": "Media (stills en clips in de mediaspelers)"
       }
     }
   },
@@ -96,6 +98,15 @@
           "recording": "Neemt op",
           "stopping": "Stoppen",
           "unknown": "Onbekend"
+        }
+      }
+    },
+    "select": {
+      "audio_mix": {
+        "state": {
+          "off": "Uit",
+          "on": "Aan",
+          "afv": "AFV"
         }
       }
     }

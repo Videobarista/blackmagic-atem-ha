@@ -20,7 +20,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .atem import AtemClient, AtemConnectionError, AtemError, AtemRefusedError
+from .atem import AtemClient, AtemConnectionError, AtemError, AtemRefusedError, normalize_unique_id
 from .capabilities import Capabilities
 from .const import (
     CONF_HOST,
@@ -41,7 +41,14 @@ _LOGGER = logging.getLogger(__name__)
 
 # Listener key that every listener also gets: connection up or down.
 KEY_CONNECTION = ("connection",)
-_RESNAPSHOT_KEYS = {("sources",), ("macros",), ("identity",), ("topology",)}
+_RESNAPSHOT_KEYS = {
+    ("sources",),
+    ("macros",),
+    ("identity",),
+    ("topology",),
+    ("audio_inputs",),
+    ("media_pool",),
+}
 
 
 class AtemHub:
@@ -88,6 +95,7 @@ class AtemHub:
             manufacturer=MANUFACTURER,
             model=self.caps.product_name,
             sw_version=f"Protocol {self.caps.protocol}" if self.caps.protocol else None,
+            serial_number=self.caps.unique_id or normalize_unique_id(self.entry.unique_id),
         )
 
     async def async_setup(self) -> None:

@@ -11,10 +11,13 @@ CONF_SECTIONS = "sections"
 
 DEFAULT_PORT = 9910
 
-# Sections, named after the main pages of ATEM Software Control. More follow
-# in later versions (media, audio, camera).
+# Sections, named after the main pages of ATEM Software Control. Audio and
+# media are opt-in so a big switcher does not flood Home Assistant with
+# entities nobody asked for. Camera control follows in a later version.
 SECTION_SWITCHING = "switching"
-ALL_SECTIONS = [SECTION_SWITCHING]
+SECTION_AUDIO = "audio"
+SECTION_MEDIA = "media"
+ALL_SECTIONS = [SECTION_SWITCHING, SECTION_AUDIO, SECTION_MEDIA]
 DEFAULT_SECTIONS = [SECTION_SWITCHING]
 
 # Reconnect back-off while a switcher is off or unreachable (seconds).

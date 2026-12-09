@@ -20,7 +20,7 @@
       },
       "sections": {
         "title": "Sections",
-        "description": "Choose which parts of the switcher get entities. Connection, model, power supplies, video mode, mixer messages and streaming/recording status are always there. More sections follow in later versions; you can change this later under Configure.",
+        "description": "Choose which parts of the switcher get entities. Audio and media are off by default, so a big switcher does not flood Home Assistant. Connection, model, IP address, power supplies, video mode, mixer messages, and on air/record with their status are always there. Camera control follows in a later version; you can change this later under Configure.",
         "data": {
           "sections": "Sections"
         }
@@ -65,7 +65,9 @@
   "selector": {
     "sections": {
       "options": {
-        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSKs, aux, multiview, macros)"
+        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSKs, aux, multiview, macros)",
+        "audio": "Audio (on/off and audio follow video per input, classic and Fairlight)",
+        "media": "Media (stills and clips loaded in the media players)"
       }
     }
   },
@@ -96,6 +98,15 @@
           "recording": "Recording",
           "stopping": "Stopping",
           "unknown": "Unknown"
+        }
+      }
+    },
+    "select": {
+      "audio_mix": {
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "afv": "AFV"
         }
       }
     }

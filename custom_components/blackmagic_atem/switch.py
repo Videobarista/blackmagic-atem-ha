@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
-from .atem import commands
+from .atem import commands, recording_state, streaming_state
 from .const import SECTION_SWITCHING
 from .entity import AtemEntity
 from .hub import AtemHub
@@ -24,14 +24,17 @@ async def async_setup_entry(
 ) -> None:
     """Create the switches."""
     hub = entry.runtime_data
-    if SECTION_SWITCHING not in hub.sections:
-        return
     caps = hub.caps
     entities: list[SwitchEntity] = []
-    for me in range(caps.mix_effects):
-        entities.append(FadeToBlackSwitch(hub, me))
-        entities.extend(KeyerSwitch(hub, me, keyer) for keyer in range(caps.keyers.get(me, 0)))
-    entities.extend(DskSwitch(hub, dsk) for dsk in range(caps.dsks))
+    if caps.has_streaming:
+        entities.append(StreamingSwitch(hub))
+    if caps.has_recording:
+        entities.append(RecordingSwitch(hub))
+    if SECTION_SWITCHING in hub.sections:
+        for me in range(caps.mix_effects):
+            entities.append(FadeToBlackSwitch(hub, me))
+            entities.extend(KeyerSwitch(hub, me, keyer) for keyer in range(caps.keyers.get(me, 0)))
+        entities.extend(DskSwitch(hub, dsk) for dsk in range(caps.dsks))
     async_add_entities(entities)
 
 
@@ -108,3 +111,51 @@ class DskSwitch(AtemEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Take the DSK off air."""
         await self.hub.async_send(commands.dsk_on_air(self._dsk, False))
+
+
+class StreamingSwitch(AtemEntity, SwitchEntity):
+    """Start or stop streaming (On Air), with the stream settings stored in the switcher."""
+
+    _attr_icon = "mdi:broadcast"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "streaming_switch", "On air")
+        self._listen = (("streaming",),)
+
+    @property
+    def is_on(self) -> bool | None:
+        """True while connecting or streaming."""
+        raw = self.hub.client.state.streaming
+        return None if raw is None else streaming_state(raw) in ("connecting", "streaming")
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start streaming."""
+        await self.hub.async_send(commands.streaming(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop streaming."""
+        await self.hub.async_send(commands.streaming(False))
+
+
+class RecordingSwitch(AtemEntity, SwitchEntity):
+    """Start or stop recording to the switcher's disk."""
+
+    _attr_icon = "mdi:record-rec"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "recording_switch", "Record")
+        self._listen = (("recording",),)
+
+    @property
+    def is_on(self) -> bool | None:
+        """True while recording."""
+        raw = self.hub.client.state.recording
+        return None if raw is None else recording_state(raw) == "recording"
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start recording (the switcher ignores it without a usable disk)."""
+        await self.hub.async_send(commands.recording(True))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop recording."""
+        await self.hub.async_send(commands.recording(False))

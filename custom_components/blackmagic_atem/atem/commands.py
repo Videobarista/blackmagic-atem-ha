@@ -98,3 +98,55 @@ def multiview_source(multiviewer: int, window: int, source: int) -> bytes:
         bytes([_index(multiviewer, 16, "multiviewer"), _index(window, 64, "window")])
         + _source(source),
     )
+
+
+def streaming(on: bool) -> bytes:
+    """Start or stop streaming (uses the stream settings stored in the switcher)."""
+    return build_command("StrR", bytes([1 if on else 0, 0, 0, 0]))
+
+
+def recording(on: bool) -> bytes:
+    """Start or stop recording to the active disk."""
+    return build_command("RcTM", bytes([1 if on else 0, 0, 0, 0]))
+
+
+def classic_audio_mix_option(index: int, option: int) -> bytes:
+    """Classic audio: off (0), on (1) or audio follow video (2). Only the mix option is set."""
+    return build_command(
+        "CAMI",
+        bytes([0x01, 0])
+        + struct.pack(">H", _index(index, 0x10000, "audio input"))
+        + bytes([_index(option, 3, "mix option")])
+        + bytes(7),
+    )
+
+
+def fairlight_mix_option(index: int, source: int, option: int) -> bytes:
+    """Fairlight: source off (1), on (2) or audio follow video (4). Only the mix option is set."""
+    if option not in (1, 2, 4):
+        raise ValueError(f"mix option out of range: {option!r}")
+    if not -(2**63) <= source < 2**63:
+        raise ValueError(f"source out of range: {source!r}")
+    data = bytearray(48)
+    struct.pack_into(">HH", data, 0, 0x0100, _index(index, 0x10000, "audio input"))
+    struct.pack_into(">q", data, 8, source)
+    data[44] = option
+    return build_command("CFSP", bytes(data))
+
+
+def media_player_still(player: int, still: int) -> bytes:
+    """Load a still from the media pool into a media player."""
+    return build_command(
+        "MPSS",
+        bytes(
+            [0x03, _index(player, 8, "media player"), 1, _index(still, 256, "still"), 0, 0, 0, 0]
+        ),
+    )
+
+
+def media_player_clip(player: int, clip: int) -> bytes:
+    """Load a clip from the media pool into a media player."""
+    return build_command(
+        "MPSS",
+        bytes([0x05, _index(player, 8, "media player"), 2, 0, _index(clip, 16, "clip"), 0, 0, 0]),
+    )

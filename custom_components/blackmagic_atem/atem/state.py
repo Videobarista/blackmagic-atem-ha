@@ -29,6 +29,11 @@ MAX_SOURCES = 1024
 MAX_MACROS = 1024
 MAX_MULTIVIEWERS = 16
 MAX_MULTIVIEW_WINDOWS = 64
+MAX_AUDIO_INPUTS = 256
+MAX_AUDIO_SOURCES = 512
+MAX_DISKS = 8
+MAX_STILLS = 256
+MAX_CLIPS = 16
 MAX_NAME_LENGTH = 64
 MAX_MESSAGE_LENGTH = 255
 
@@ -154,6 +159,36 @@ class Macro:
 
 
 @dataclass
+class AudioInput:
+    """A classic audio mixer input (AMIP) or a Fairlight input (FAIP)."""
+
+    index: int
+    source_type: int
+    port_type: int
+    mix_option: int | None = None
+
+
+@dataclass
+class FairlightSource:
+    """One source of a Fairlight input (FASP): mono, stereo or one side of dual mono."""
+
+    index: int
+    source: int
+    supported_mix_options: int
+    mix_option: int
+
+
+@dataclass
+class RecordingDisk:
+    """A recording disk (RTMD)."""
+
+    disk_id: int
+    status: int
+    name: str
+    time_available: int
+
+
+@dataclass
 class AtemState:
     """Everything we know about the switcher."""
 
@@ -184,8 +219,16 @@ class AtemState:
     multiview: dict[tuple[int, int], int] = field(default_factory=dict)
     power: int | None = None
     video_mode: int | None = None
-    streaming: tuple[int, int] | None = None
-    recording: tuple[int, int] | None = None
+    streaming: int | None = None
+    recording: int | None = None
+    recording_time_available: int | None = None
+    recording_disks: dict[int, RecordingDisk] = field(default_factory=dict)
+    classic_audio: dict[int, AudioInput] = field(default_factory=dict)
+    fairlight_inputs: dict[int, AudioInput] = field(default_factory=dict)
+    fairlight_sources: dict[tuple[int, int], FairlightSource] = field(default_factory=dict)
+    media_players: dict[int, tuple[int, int, int]] = field(default_factory=dict)
+    stills: dict[int, str] = field(default_factory=dict)
+    clips: dict[int, str] = field(default_factory=dict)
     message: str | None = None
     message_count: int = 0
     init_complete: bool = False
@@ -533,16 +576,132 @@ def _scalar(attribute: str, change: str) -> Callable[[AtemState, bytes], set[Cha
     return handler
 
 
-def _status(attribute: str) -> Callable[[AtemState, bytes], set[ChangeKey]]:
-    def handler(state: AtemState, data: bytes) -> set[ChangeKey]:
-        _need(data, 4, attribute)
-        value = (_u16(data, 0), _u16(data, 2))
-        if getattr(state, attribute) == value:
-            return set()
-        setattr(state, attribute, value)
-        return {(attribute,)}
+def _strs(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # One flag word: status bits and error bits together.
+    _need(data, 2, "StRS")
+    value = _u16(data, 0)
+    if state.streaming == value:
+        return set()
+    state.streaming = value
+    return {("streaming",)}
 
-    return handler
+
+def _rtms(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 2, "RTMS")
+    value = _u16(data, 0)
+    available = struct.unpack_from(">I", data, 4)[0] if len(data) >= 8 else None
+    if available == 0xFFFFFFFF:
+        available = None
+    if (state.recording, state.recording_time_available) == (value, available):
+        return set()
+    state.recording, state.recording_time_available = value, available
+    return {("recording",)}
+
+
+def _rtmd(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 10, "RTMD")
+    disk_id = struct.unpack_from(">I", data, 0)[0]
+    status = _u16(data, 8)
+    if status & 0x20:  # deleted
+        if state.recording_disks.pop(disk_id, None) is None:
+            return set()
+        return {("recording",)}
+    if disk_id not in state.recording_disks and len(state.recording_disks) >= MAX_DISKS:
+        return set()
+    disk = RecordingDisk(
+        disk_id=disk_id,
+        status=status,
+        name=clean_text(data[10:74]),
+        time_available=struct.unpack_from(">I", data, 4)[0],
+    )
+    return AtemState._set(state.recording_disks, disk_id, disk, ("recording",))
+
+
+def _amip(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 9, "AMIP")
+    index = _u16(data, 0)
+    if index not in state.classic_audio and len(state.classic_audio) >= MAX_AUDIO_INPUTS:
+        return set()
+    audio = AudioInput(
+        index=index, source_type=data[2], port_type=_u16(data, 6), mix_option=data[8]
+    )
+    old = state.classic_audio.get(index)
+    state.classic_audio[index] = audio
+    if old is None:
+        return {("audio_inputs",), ("audio", index)}
+    return set() if old == audio else {("audio", index)}
+
+
+def _faip(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 8, "FAIP")
+    index = _u16(data, 0)
+    if index not in state.fairlight_inputs and len(state.fairlight_inputs) >= MAX_AUDIO_INPUTS:
+        return set()
+    audio = AudioInput(index=index, source_type=data[2], port_type=_u16(data, 6))
+    return AtemState._set(state.fairlight_inputs, index, audio, ("audio_inputs",))
+
+
+def _fasp(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 50, "FASP")
+    index = _u16(data, 0)
+    source = struct.unpack_from(">q", data, 8)[0]
+    key = (index, source)
+    if key not in state.fairlight_sources and len(state.fairlight_sources) >= MAX_AUDIO_SOURCES:
+        return set()
+    item = FairlightSource(
+        index=index, source=source, supported_mix_options=data[48], mix_option=data[49]
+    )
+    old = state.fairlight_sources.get(key)
+    state.fairlight_sources[key] = item
+    if old is None:
+        return {("audio_inputs",), ("audio", index, source)}
+    return set() if old == item else {("audio", index, source)}
+
+
+def _fasd(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 16, "FASD")
+    key = (_u16(data, 0), struct.unpack_from(">q", data, 8)[0])
+    if state.fairlight_sources.pop(key, None) is None:
+        return set()
+    return {("audio_inputs",)}
+
+
+def _mpce(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 4, "MPCE")
+    player = data[0]
+    limit = state.topology.media_players if state.topology else 8
+    if player >= min(limit, 8):
+        return set()
+    value = (data[1], data[2], data[3])
+    return AtemState._set(state.media_players, player, value, ("media_player", player))
+
+
+def _mpfe(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 24, "MPfe")
+    if data[0] != 0:  # bank 0 holds the stills
+        return set()
+    index = _u16(data, 2)
+    if index >= MAX_STILLS:
+        return set()
+    if data[4] != 1:
+        if state.stills.pop(index, None) is None:
+            return set()
+        return {("media_pool",)}
+    name = clean_text(data[24 : 24 + data[23]]) or f"Still {index + 1}"
+    return AtemState._set(state.stills, index, name, ("media_pool",))
+
+
+def _mpcs(state: AtemState, data: bytes) -> set[ChangeKey]:
+    _need(data, 2, "MPCS")
+    index = data[0]
+    if index >= MAX_CLIPS:
+        return set()
+    if data[1] != 1:
+        if state.clips.pop(index, None) is None:
+            return set()
+        return {("media_pool",)}
+    name = clean_text(data[2:66]) or f"Clip {index + 1}"
+    return AtemState._set(state.clips, index, name, ("media_pool",))
 
 
 def _warn(state: AtemState, data: bytes) -> set[ChangeKey]:
@@ -583,8 +742,16 @@ _HANDLERS: dict[str, Callable[[AtemState, bytes], set[ChangeKey]]] = {
     "MvIn": _mvin,
     "Powr": _scalar("power", "power"),
     "VidM": _scalar("video_mode", "video_mode"),
-    "StRS": _status("streaming"),
-    "RTMS": _status("recording"),
+    "StRS": _strs,
+    "RTMS": _rtms,
+    "RTMD": _rtmd,
+    "AMIP": _amip,
+    "FAIP": _faip,
+    "FASP": _fasp,
+    "FASD": _fasd,
+    "MPCE": _mpce,
+    "MPfe": _mpfe,
+    "MPCS": _mpcs,
     "Warn": _warn,
     "InCm": _incm,
 }

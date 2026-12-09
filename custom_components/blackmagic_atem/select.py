@@ -13,8 +13,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
-from .atem import commands
-from .const import SECTION_SWITCHING
+from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, commands
+from .const import SECTION_AUDIO, SECTION_MEDIA, SECTION_SWITCHING
 from .entity import AtemEntity, number
 from .hub import AtemHub
 
@@ -28,18 +28,22 @@ async def async_setup_entry(
 ) -> None:
     """Create the source selects."""
     hub = entry.runtime_data
-    if SECTION_SWITCHING not in hub.sections:
-        return
     caps = hub.caps
     entities: list[SelectEntity] = []
-    for me in range(caps.mix_effects):
-        entities.append(MeSourceSelect(hub, me, "program"))
-        entities.append(MeSourceSelect(hub, me, "preview"))
-    entities.extend(AuxSelect(hub, aux) for aux in range(caps.aux_outputs))
-    for multiviewer in range(caps.multiviewers):
-        entities.extend(
-            MultiviewSelect(hub, multiviewer, window) for window in range(caps.multiview_windows)
-        )
+    if SECTION_SWITCHING in hub.sections:
+        for me in range(caps.mix_effects):
+            entities.append(MeSourceSelect(hub, me, "program"))
+            entities.append(MeSourceSelect(hub, me, "preview"))
+        entities.extend(AuxSelect(hub, aux) for aux in range(caps.aux_outputs))
+        for multiviewer in range(caps.multiviewers):
+            entities.extend(
+                MultiviewSelect(hub, multiviewer, window)
+                for window in range(caps.multiview_windows)
+            )
+    if SECTION_AUDIO in hub.sections:
+        entities.extend(AudioMixSelect(hub, channel) for channel in caps.audio)
+    if SECTION_MEDIA in hub.sections:
+        entities.extend(MediaPlayerSelect(hub, player) for player in range(caps.media_players))
     async_add_entities(entities)
 
 
@@ -145,3 +149,87 @@ class MultiviewSelect(AtemSourceSelect):
 
     def _command(self, source: int) -> bytes:
         return commands.multiview_source(self._multiviewer, self._window, source)
+
+
+class AudioMixSelect(AtemEntity, SelectEntity):
+    """Audio channel off, on or audio follow video (AFV)."""
+
+    _attr_icon = "mdi:volume-source"
+    _attr_translation_key = "audio_mix"
+
+    def __init__(self, hub: AtemHub, channel: dict[str, Any]) -> None:
+        super().__init__(hub, channel["key"], f"Audio {channel['label']}")
+        self._kind = channel["kind"]
+        self._index = channel["index"]
+        self._source = channel["source"]
+        self._attr_options = list(channel["options"])
+        if self._kind == "classic":
+            self._listen = (("audio", self._index),)
+        else:
+            self._listen = (("audio", self._index, self._source),)
+
+    @property
+    def current_option(self) -> str | None:
+        """Off, on or afv."""
+        state = self.hub.client.state
+        if self._kind == "classic":
+            audio = state.classic_audio.get(self._index)
+            value = None if audio is None else CLASSIC_MIX_OPTIONS.get(audio.mix_option or 0)
+        else:
+            source = state.fairlight_sources.get((self._index, self._source))
+            value = None if source is None else FAIRLIGHT_MIX_OPTIONS.get(source.mix_option)
+        return value if value in self.options else None
+
+    async def async_select_option(self, option: str) -> None:
+        """Set the mix option."""
+        if self._kind == "classic":
+            code = next(k for k, v in CLASSIC_MIX_OPTIONS.items() if v == option)
+            await self.hub.async_send(commands.classic_audio_mix_option(self._index, code))
+        else:
+            code = next(k for k, v in FAIRLIGHT_MIX_OPTIONS.items() if v == option)
+            await self.hub.async_send(
+                commands.fairlight_mix_option(self._index, self._source, code)
+            )
+
+
+class MediaPlayerSelect(AtemEntity, SelectEntity):
+    """What a media player holds: a still or a clip from the media pool."""
+
+    _attr_icon = "mdi:image-multiple"
+
+    def __init__(self, hub: AtemHub, player: int) -> None:
+        super().__init__(hub, f"media_player{player + 1}", f"Media player {player + 1}")
+        self._player = player
+        self._listen = (("media_player", player), ("media_pool",))
+
+    def _mapping(self) -> dict[str, tuple[int, int]]:
+        caps = self.hub.caps
+        mapping = {
+            f"Still {index + 1:02d} {name}": (1, index) for index, name in caps.stills.items()
+        }
+        mapping.update(
+            {f"Clip {index + 1} {name}": (2, index) for index, name in caps.clips.items()}
+        )
+        return mapping
+
+    @property
+    def options(self) -> list[str]:
+        """The stills and clips in the media pool."""
+        return list(self._mapping())
+
+    @property
+    def current_option(self) -> str | None:
+        """The still or clip that is loaded."""
+        loaded = self.hub.client.state.media_players.get(self._player)
+        if loaded is None:
+            return None
+        wanted = (1, loaded[1]) if loaded[0] == 1 else (2, loaded[2])
+        return next((label for label, item in self._mapping().items() if item == wanted), None)
+
+    async def async_select_option(self, option: str) -> None:
+        """Load the still or clip."""
+        kind, index = self._mapping()[option]
+        if kind == 1:
+            await self.hub.async_send(commands.media_player_still(self._player, index))
+        else:
+            await self.hub.async_send(commands.media_player_clip(self._player, index))

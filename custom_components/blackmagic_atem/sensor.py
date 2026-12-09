@@ -5,12 +5,22 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
-from .atem import RECORDING_STATES, STREAMING_STATES, TRANSITION_STYLES, VIDEO_MODES
+from .atem import (
+    DISK_STATES,
+    RECORDING_STATES,
+    STREAMING_STATES,
+    TRANSITION_STYLES,
+    VIDEO_MODES,
+    recording_error,
+    recording_state,
+    streaming_error,
+    streaming_state,
+)
 from .const import SECTION_SWITCHING
 from .entity import AtemEntity
 from .hub import AtemHub
@@ -26,11 +36,17 @@ async def async_setup_entry(
     """Create the sensors."""
     hub = entry.runtime_data
     caps = hub.caps
-    entities: list[SensorEntity] = [ModelSensor(hub), VideoModeSensor(hub), MixerMessageSensor(hub)]
+    entities: list[SensorEntity] = [
+        ModelSensor(hub),
+        AddressSensor(hub),
+        VideoModeSensor(hub),
+        MixerMessageSensor(hub),
+    ]
     if caps.has_streaming:
-        entities.append(StatusSensor(hub, "streaming", STREAMING_STATES))
+        entities.append(StreamingSensor(hub))
     if caps.has_recording:
-        entities.append(StatusSensor(hub, "recording", RECORDING_STATES))
+        entities.append(RecordingSensor(hub))
+        entities.append(RecordingTimeSensor(hub))
     if SECTION_SWITCHING in hub.sections:
         entities.append(MacroRunningSensor(hub))
         for me in range(caps.mix_effects):
@@ -173,32 +189,106 @@ class NextTransitionSensor(AtemEntity, SensorEntity):
         return " + ".join(parts) or "None"
 
 
-class StatusSensor(AtemEntity, SensorEntity):
-    """Streaming or recording status (models that have it)."""
+class StreamingSensor(AtemEntity, SensorEntity):
+    """Streaming status (models that stream)."""
 
     _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STREAMING_STATES
+    _attr_translation_key = "streaming"
+    _attr_icon = "mdi:broadcast"
 
-    def __init__(self, hub: AtemHub, kind: str, states: dict[int, str]) -> None:
-        super().__init__(hub, kind, kind.capitalize())
-        self._kind = kind
-        self._states = states
-        self._attr_options = [*states.values(), "unknown"]
-        self._attr_translation_key = kind
-        self._attr_icon = "mdi:broadcast" if kind == "streaming" else "mdi:record-rec"
-        self._listen = ((kind,),)
-
-    def _value(self) -> tuple[int, int] | None:
-        value: tuple[int, int] | None = getattr(self.hub.client.state, self._kind)
-        return value
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "streaming", "Streaming")
+        self._listen = (("streaming",),)
 
     @property
     def native_value(self) -> str | None:
-        """Status name."""
-        value = self._value()
-        return None if value is None else self._states.get(value[0], "unknown")
+        """Idle, connecting, streaming or stopping."""
+        raw = self.hub.client.state.streaming
+        return None if raw is None else streaming_state(raw)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Raw status and error codes, for troubleshooting."""
-        value = self._value()
-        return {} if value is None else {"status_code": value[0], "error_code": value[1]}
+        """Error, if the switcher reports one."""
+        raw = self.hub.client.state.streaming
+        return {} if raw is None else {"error": streaming_error(raw)}
+
+
+class RecordingSensor(AtemEntity, SensorEntity):
+    """Recording status, with the disk situation as attributes."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = RECORDING_STATES
+    _attr_translation_key = "recording"
+    _attr_icon = "mdi:record-rec"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "recording", "Recording")
+        self._listen = (("recording",),)
+
+    @property
+    def native_value(self) -> str | None:
+        """Idle, recording or stopping."""
+        raw = self.hub.client.state.recording
+        return None if raw is None else recording_state(raw)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Disk problem (none, no_media, media_full, media_unformatted, ...) and the disks."""
+        state = self.hub.client.state
+        if state.recording is None:
+            return {}
+        return {
+            "disk_status": recording_error(state.recording),
+            "disks": [
+                {
+                    "name": disk.name,
+                    "status": [name for bit, name in DISK_STATES.items() if disk.status & bit],
+                }
+                for disk in state.recording_disks.values()
+            ],
+        }
+
+
+class RecordingTimeSensor(AtemEntity, SensorEntity):
+    """Recording time left on the active disk."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_suggested_display_precision = 0
+    _attr_icon = "mdi:timer-sand"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "recording_time_left", "Recording time left")
+        self._listen = (("recording",),)
+
+    @property
+    def native_value(self) -> float | None:
+        """Minutes left, unknown without a usable disk."""
+        seconds = self.hub.client.state.recording_time_available
+        return None if seconds is None else round(seconds / 60, 1)
+
+
+class AddressSensor(AtemEntity, SensorEntity):
+    """The IP address (or host name) Home Assistant uses for this switcher."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:ip-network"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "address", "IP address")
+
+    @property
+    def available(self) -> bool:
+        """Known from the configuration, so always available."""
+        return True
+
+    @property
+    def native_value(self) -> str:
+        """Configured host."""
+        return self.hub.host
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Port and the switcher's unique id."""
+        return {"port": self.hub.port, "unique_id": self.hub.device_info.get("serial_number")}

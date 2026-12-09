@@ -17,17 +17,35 @@ from .discovery import (
     unique_id_from_properties,
 )
 from .models import (
+    AUDIO_PORT_NAMES,
+    CLASSIC_MIX_OPTIONS,
+    DISK_STATES,
+    FAIRLIGHT_MIX_OPTIONS,
     MODEL_NAMES,
+    RECORDING_ERRORS,
     RECORDING_STATES,
     STREAMING_STATES,
     TRANSITION_STYLES,
     VIDEO_MODES,
     power_supply_count,
+    recording_error,
+    recording_state,
+    streaming_error,
+    streaming_state,
 )
 from .state import AtemState, Macro, Source, Topology, normalize_unique_id
 
 __all__ = [
+    "AUDIO_PORT_NAMES",
+    "CLASSIC_MIX_OPTIONS",
     "DEFAULT_PORT",
+    "DISK_STATES",
+    "FAIRLIGHT_MIX_OPTIONS",
+    "RECORDING_ERRORS",
+    "recording_error",
+    "recording_state",
+    "streaming_error",
+    "streaming_state",
     "MODEL_NAMES",
     "RECORDING_STATES",
     "STREAMING_STATES",

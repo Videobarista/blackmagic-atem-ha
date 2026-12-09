@@ -81,6 +81,77 @@ VIDEO_MODES: dict[int, str] = {
 # "TrSS" transition style.
 TRANSITION_STYLES: dict[int, str] = {0: "mix", 1: "dip", 2: "wipe", 3: "dve", 4: "stinger"}
 
-# "StRS" status and "RTMS" status.
-STREAMING_STATES: dict[int, str] = {1: "idle", 2: "connecting", 4: "streaming", 32: "stopping"}
-RECORDING_STATES: dict[int, str] = {0: "idle", 1: "recording", 128: "stopping"}
+# "StRS" and "RTMS" are one flag word each: state bits and error bits together.
+STREAMING_STATES = ["idle", "connecting", "streaming", "stopping"]
+RECORDING_STATES = ["idle", "recording", "stopping"]
+RECORDING_ERRORS = [
+    "none",
+    "no_media",
+    "media_full",
+    "media_error",
+    "media_unformatted",
+    "dropping_frames",
+    "unknown",
+]
+
+
+def streaming_state(raw: int) -> str:
+    """State name from the StRS flags."""
+    if raw & 0x20:
+        return "stopping"
+    if raw & 0x04:
+        return "streaming"
+    if raw & 0x02:
+        return "connecting"
+    return "idle"
+
+
+def streaming_error(raw: int) -> str | None:
+    """Error name from the StRS flags, None when fine."""
+    if raw & 0x8000:
+        return "unknown"
+    if raw & 0x10:
+        return "invalid_state"
+    return None
+
+
+def recording_state(raw: int) -> str:
+    """State name from the RTMS flags."""
+    if raw & 0x80:
+        return "stopping"
+    if raw & 0x01:
+        return "recording"
+    return "idle"
+
+
+def recording_error(raw: int) -> str:
+    """Error name from the RTMS flags ("none" when a disk is ready)."""
+    for bit, name in (
+        (0x8000, "unknown"),
+        (0x20, "dropping_frames"),
+        (0x10, "media_unformatted"),
+        (0x08, "media_error"),
+        (0x04, "media_full"),
+    ):
+        if raw & bit:
+            return name
+    return "none" if raw & 0x02 else "no_media"
+
+
+# Recording disk status (RTMD).
+DISK_STATES: dict[int, str] = {1: "idle", 2: "unformatted", 4: "active", 8: "recording"}
+
+# Audio mix options: classic audio (AMIP/CAMI) and Fairlight (FASP/CFSP) number them differently.
+CLASSIC_MIX_OPTIONS: dict[int, str] = {0: "off", 1: "on", 2: "afv"}
+FAIRLIGHT_MIX_OPTIONS: dict[int, str] = {1: "off", 2: "on", 4: "afv"}
+
+# External port types of audio inputs.
+AUDIO_PORT_NAMES: dict[int, str] = {
+    0x0020: "XLR",
+    0x0040: "AES/EBU",
+    0x0080: "RCA",
+    0x0200: "TS jack",
+    0x0400: "MADI",
+    0x0800: "TRS jack",
+    0x1000: "RJ45",
+}

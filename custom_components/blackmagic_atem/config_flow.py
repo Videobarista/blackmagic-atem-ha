@@ -7,7 +7,13 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+    OptionsFlowWithReload,
+)
 from homeassistant.core import callback
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
@@ -214,8 +220,8 @@ class AtemConfigFlow(ConfigFlow, domain=DOMAIN):
         return AtemOptionsFlow()
 
 
-class AtemOptionsFlow(OptionsFlow):
-    """Change the sections of a configured switcher."""
+class AtemOptionsFlow(OptionsFlowWithReload):
+    """Change the sections of a configured switcher (the entry reloads after saving)."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose the sections."""

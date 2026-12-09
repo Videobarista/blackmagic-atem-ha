@@ -311,18 +311,24 @@ async def test_no_sections(hass: HomeAssistant, mock_config_entry: MockConfigEnt
     await setup(hass, entry)
     registry = er.async_get(hass)
     platforms = {e.domain for e in registry.entities.values()}
-    assert platforms == {"binary_sensor", "sensor"}
+    # Streaming and recording switches are always there on models that have them.
+    assert platforms == {"binary_sensor", "sensor", "switch"}
 
 
 async def test_options_change_reloads(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
-    """Changing sections reloads the entry."""
+    """Turning on audio and media in the options adds their entities after the reload."""
     await setup(hass, mock_config_entry)
-    hass.config_entries.async_update_entry(mock_config_entry, options={CONF_SECTIONS: []})
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("select", DOMAIN, f"{MINI_UID}_media_player1") is None
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SECTIONS: ["switching", "audio", "media"]}
+    )
     await hass.async_block_till_done()
     assert mock_config_entry.state is ConfigEntryState.LOADED
-    assert er.async_get(hass).async_get_entity_id("select", DOMAIN, f"{MINI_UID}_aux1") is not None
+    assert registry.async_get_entity_id("select", DOMAIN, f"{MINI_UID}_media_player1")
 
 
 async def test_send_while_disconnected(
@@ -389,3 +395,136 @@ async def test_remove_entry_deletes_storage(
     await hass.config_entries.async_remove(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert key not in hass_storage
+
+
+async def test_streaming_recording_and_address(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """On air and record switches, their status, the IP address and the device serial."""
+    client = await setup(hass, mock_config_entry)
+    assert hass.states.get(entity_id(hass, "switch", "streaming_switch")).state == STATE_OFF
+    assert hass.states.get(entity_id(hass, "switch", "recording_switch")).state == STATE_OFF
+    recording = hass.states.get(entity_id(hass, "sensor", "recording"))
+    assert recording.state == "idle"
+    assert recording.attributes["disk_status"] == "no_media"
+    assert hass.states.get(entity_id(hass, "sensor", "recording_time_left")).state == "unknown"
+    address = hass.states.get(entity_id(hass, "sensor", "address"))
+    assert address.state == "192.0.2.10"
+    assert address.attributes["unique_id"] == MINI_UID
+    from homeassistant.helpers import device_registry as dr
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), mock_config_entry.entry_id)
+    assert devices[0].serial_number == MINI_UID
+
+    for service, key, expected in (
+        ("turn_on", "streaming_switch", commands.streaming(True)),
+        ("turn_off", "streaming_switch", commands.streaming(False)),
+        ("turn_on", "recording_switch", commands.recording(True)),
+        ("turn_off", "recording_switch", commands.recording(False)),
+    ):
+        await hass.services.async_call(
+            "switch", service, {"entity_id": entity_id(hass, "switch", key)}, blocking=True
+        )
+        assert client.sent[-1] == expected
+
+    # A formatted disk, then recording; streaming connects.
+    disk = struct.pack(">II", 301, 7200) + struct.pack(">H", 4) + b"SSD".ljust(64, b"\0")
+    client.push("RTMD", disk)
+    client.push("RTMS", struct.pack(">HHI", 0x0003, 0, 7200))
+    client.push("StRS", struct.pack(">HH", 0x0002, 0))
+    await flush(hass)
+    recording = hass.states.get(entity_id(hass, "sensor", "recording"))
+    assert recording.state == "recording"
+    assert recording.attributes["disk_status"] == "none"
+    assert recording.attributes["disks"] == [{"name": "SSD", "status": ["active"]}]
+    assert hass.states.get(entity_id(hass, "sensor", "recording_time_left")).state == "120.0"
+    assert hass.states.get(entity_id(hass, "switch", "recording_switch")).state == STATE_ON
+    assert hass.states.get(entity_id(hass, "sensor", "streaming")).state == "connecting"
+    assert hass.states.get(entity_id(hass, "switch", "streaming_switch")).state == STATE_ON
+    client.push("RTMD", struct.pack(">II", 301, 0) + struct.pack(">H", 0x20) + bytes(64))
+    await flush(hass)
+    assert hass.states.get(entity_id(hass, "sensor", "recording")).attributes["disks"] == []
+
+
+async def test_audio_and_media_fairlight(hass: HomeAssistant) -> None:
+    """Fairlight AFV per source (dual mono split L/R) and media players with stills."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ATEM Mini Extreme",
+        data={"host": "192.0.2.10", "port": 9910},
+        options={CONF_SECTIONS: ["audio", "media"]},
+        unique_id=MINI_UID,
+    )
+    client = await setup(hass, entry)
+    left = hass.states.get(entity_id(hass, "select", "audio_1_256"))
+    assert left.name.endswith("Audio Input 1 L")
+    assert left.state == "afv"
+    assert left.attributes["options"] == ["off", "on", "afv"]
+    mic = hass.states.get(entity_id(hass, "select", "audio_1301_65280"))
+    assert mic.name.endswith("Audio Mic 1")
+    assert mic.attributes["options"] == ["off", "on"]
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity_id(hass, "select", "audio_1_256"), "option": "afv"},
+        blocking=True,
+    )
+    assert client.sent[-1] == commands.fairlight_mix_option(1, -256, 4)
+
+    player = hass.states.get(entity_id(hass, "select", "media_player1"))
+    assert player.state == "Still 01 Still 1"
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity_id(hass, "select", "media_player2"), "option": "Still 03 Still 3"},
+        blocking=True,
+    )
+    assert client.sent[-1] == commands.media_player_still(1, 2)
+    client.push("MPCS", bytes([0, 1]) + b"Intro".ljust(64, b"\0") + bytes(2))
+    client.push("MPCE", bytes([1, 2, 0, 0]))
+    await flush(hass)
+    assert hass.states.get(entity_id(hass, "select", "media_player2")).state == "Clip 1 Intro"
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity_id(hass, "select", "media_player1"), "option": "Clip 1 Intro"},
+        blocking=True,
+    )
+    assert client.sent[-1] == commands.media_player_clip(0, 0)
+
+
+async def test_audio_classic(hass: HomeAssistant) -> None:
+    """Classic audio: video inputs with AFV, XLR/RCA only on/off, media players."""
+    FakeClient.capture = "production_studio_4k"
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="ATEM 2 M/E Production Studio 4K",
+        data={"host": "192.0.2.11", "port": 9910},
+        options={CONF_SECTIONS: ["audio"]},
+        unique_id="7c2e0d080c80",
+    )
+    client = await setup(hass, entry)
+    registry = er.async_get(hass)
+
+    def state(key: str) -> Any:
+        found = registry.async_get_entity_id("select", DOMAIN, f"7c2e0d080c80_{key}")
+        assert found
+        return hass.states.get(found)
+
+    assert state("audio_1").state == "on"
+    assert state("audio_1").name.endswith("Audio Input 1")
+    assert state("audio_2001").name.endswith("Audio Media Player 1")
+    assert state("audio_2001").state == "afv"
+    assert state("audio_1001").name.endswith("Audio XLR")
+    assert state("audio_1001").attributes["options"] == ["off", "on"]
+    assert state("audio_1201").name.endswith("Audio RCA")
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": state("audio_1").entity_id, "option": "afv"},
+        blocking=True,
+    )
+    assert client.sent[-1] == commands.classic_audio_mix_option(1, 2)
+    client.push("AMIP", struct.pack(">HB", 1, 0) + bytes(3) + struct.pack(">HB", 1, 2) + bytes(5))
+    await flush(hass)
+    assert state("audio_1").state == "afv"
