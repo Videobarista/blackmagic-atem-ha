@@ -1,0 +1,43 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration does not register custom service actions.
+  appropriate-polling:
+    status: done
+    comment: >-
+      Nothing is polled. The switcher pushes every change over its own UDP
+      session; the integration only acknowledges packets.
+  brands: done
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: done
+    comment: >-
+      No Python requirements. The ATEM protocol client lives in the
+      integration itself (atem/) and is MIT licensed like the rest.
+  docs-actions:
+    status: exempt
+    comment: The integration does not register custom service actions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  entity-event-setup:
+    status: done
+    comment: Entities subscribe to the hub in async_added_to_hass and unsubscribe on removal.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: exempt
+    comment: >-
+      Deliberate deviation. A switcher that is switched off while Home
+      Assistant starts is a normal situation in a studio, so setup does not
+      fail: the entities are created from the capabilities stored at the last
+      connection, shown as unavailable, and the integration reconnects in the
+      background. The connection is verified in the config flow
+      (test-before-configure); only a switcher that was never reached makes
+      setup retry.
+  unique-config-entry: done

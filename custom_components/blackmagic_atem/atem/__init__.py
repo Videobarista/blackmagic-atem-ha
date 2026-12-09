@@ -1,0 +1,51 @@
+"""Client for the Blackmagic ATEM switcher control protocol (UDP port 9910).
+
+Written for this integration from public protocol knowledge and our own
+captures; it does not depend on Home Assistant. It is kept compatible with
+Python 3.9 on purpose, so the same code can be run against real switchers
+outside Home Assistant during development.
+"""
+
+from __future__ import annotations
+
+from . import commands
+from .client import DEFAULT_PORT, AtemClient, AtemConnectionError, AtemError, AtemRefusedError
+from .discovery import (
+    AtemServiceInfo,
+    async_query_service_info,
+    is_atem_service,
+    unique_id_from_properties,
+)
+from .models import (
+    MODEL_NAMES,
+    RECORDING_STATES,
+    STREAMING_STATES,
+    TRANSITION_STYLES,
+    VIDEO_MODES,
+    power_supply_count,
+)
+from .state import AtemState, Macro, Source, Topology, normalize_unique_id
+
+__all__ = [
+    "DEFAULT_PORT",
+    "MODEL_NAMES",
+    "RECORDING_STATES",
+    "STREAMING_STATES",
+    "TRANSITION_STYLES",
+    "VIDEO_MODES",
+    "AtemClient",
+    "AtemConnectionError",
+    "AtemError",
+    "AtemRefusedError",
+    "AtemServiceInfo",
+    "AtemState",
+    "Macro",
+    "Source",
+    "Topology",
+    "async_query_service_info",
+    "commands",
+    "is_atem_service",
+    "normalize_unique_id",
+    "power_supply_count",
+    "unique_id_from_properties",
+]

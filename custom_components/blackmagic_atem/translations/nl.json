@@ -1,0 +1,111 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "ATEM-mixer toevoegen",
+        "description": "Vul het IP-adres van de mixer in. ATEMs in hetzelfde netwerk worden ook automatisch gevonden.",
+        "data": {
+          "host": "Host",
+          "port": "Poort"
+        },
+        "data_description": {
+          "host": "IP-adres of hostnaam van de mixer.",
+          "port": "ATEM-besturingspoort. Alleen wijzigen als er een proxy tussen zit."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "ATEM-mixer gevonden",
+        "description": "**{name}** ({host}) toevoegen?"
+      },
+      "sections": {
+        "title": "Onderdelen",
+        "description": "Kies voor welke onderdelen van de mixer entities komen. Verbinding, model, voedingen, videoformaat, mixermeldingen en de streaming-/opnamestatus zijn er altijd. Meer onderdelen volgen in latere versies; je kunt dit later aanpassen via Configureren.",
+        "data": {
+          "sections": "Onderdelen"
+        }
+      },
+      "reconfigure": {
+        "title": "Adres van de mixer wijzigen",
+        "data": {
+          "host": "Host",
+          "port": "Poort"
+        },
+        "data_description": {
+          "host": "IP-adres of hostnaam van de mixer.",
+          "port": "ATEM-besturingspoort. Alleen wijzigen als er een proxy tussen zit."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Geen antwoord van de mixer. Controleer het adres en of hij aan staat.",
+      "invalid_host": "Dit is geen geldig IP-adres of geldige hostnaam.",
+      "no_free_slot": "De mixer weigert de verbinding: al zijn verbindingsplekken zijn bezet (panels, ATEM Software Control). Sluit er een en probeer het opnieuw.",
+      "unknown": "Onverwachte fout, zie het logboek."
+    },
+    "abort": {
+      "already_configured": "Deze mixer is al ingesteld.",
+      "not_atem": "Dit apparaat is geen ATEM-mixer.",
+      "no_unique_id": "De mixer meldde geen unieke ID. Voeg hem met de hand toe via zijn IP-adres.",
+      "reconfigure_successful": "Het adres is bijgewerkt.",
+      "wrong_device": "Dit adres hoort bij een andere mixer."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Onderdelen",
+        "description": "Kies voor welke onderdelen van de mixer entities komen. De integratie herlaadt na opslaan.",
+        "data": {
+          "sections": "Onderdelen"
+        }
+      }
+    }
+  },
+  "selector": {
+    "sections": {
+      "options": {
+        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSK's, aux, multiview, macro's)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "transition_style": {
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger",
+          "unknown": "Onbekend"
+        }
+      },
+      "streaming": {
+        "state": {
+          "idle": "Inactief",
+          "connecting": "Verbinden",
+          "streaming": "Streamt",
+          "stopping": "Stoppen",
+          "unknown": "Onbekend"
+        }
+      },
+      "recording": {
+        "state": {
+          "idle": "Inactief",
+          "recording": "Neemt op",
+          "stopping": "Stoppen",
+          "unknown": "Onbekend"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "De ATEM op {host} is niet bereikbaar: {error}"
+    },
+    "not_connected": {
+      "message": "De ATEM op {host} is niet verbonden."
+    }
+  }
+}

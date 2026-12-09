@@ -1,0 +1,111 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add an ATEM switcher",
+        "description": "Enter the IP address of the switcher. ATEMs on the same network are also discovered automatically.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP address or host name of the switcher.",
+          "port": "ATEM control port. Only change this when a proxy sits in between."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "ATEM switcher found",
+        "description": "Add **{name}** ({host})?"
+      },
+      "sections": {
+        "title": "Sections",
+        "description": "Choose which parts of the switcher get entities. Connection, model, power supplies, video mode, mixer messages and streaming/recording status are always there. More sections follow in later versions; you can change this later under Configure.",
+        "data": {
+          "sections": "Sections"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the switcher's address",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP address or host name of the switcher.",
+          "port": "ATEM control port. Only change this when a proxy sits in between."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No answer from the switcher. Check the address and that it is switched on.",
+      "invalid_host": "This is not a valid IP address or host name.",
+      "no_free_slot": "The switcher refused the connection: all its client slots are in use (panels, ATEM Software Control). Close one and try again.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "already_configured": "This switcher is already configured.",
+      "not_atem": "This device is not an ATEM switcher.",
+      "no_unique_id": "The switcher did not announce a unique id. Add it by hand with its IP address.",
+      "reconfigure_successful": "The address was updated.",
+      "wrong_device": "This address belongs to a different switcher."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sections",
+        "description": "Choose which parts of the switcher get entities. The integration reloads after saving.",
+        "data": {
+          "sections": "Sections"
+        }
+      }
+    }
+  },
+  "selector": {
+    "sections": {
+      "options": {
+        "switching": "Switching (program/preview, cut/auto, fade to black, keyers, DSKs, aux, multiview, macros)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "transition_style": {
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger",
+          "unknown": "Unknown"
+        }
+      },
+      "streaming": {
+        "state": {
+          "idle": "Idle",
+          "connecting": "Connecting",
+          "streaming": "Streaming",
+          "stopping": "Stopping",
+          "unknown": "Unknown"
+        }
+      },
+      "recording": {
+        "state": {
+          "idle": "Idle",
+          "recording": "Recording",
+          "stopping": "Stopping",
+          "unknown": "Unknown"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Cannot reach the ATEM at {host}: {error}"
+    },
+    "not_connected": {
+      "message": "The ATEM at {host} is not connected."
+    }
+  }
+}

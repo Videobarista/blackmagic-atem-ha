@@ -1,0 +1,31 @@
+"""Constants for the Blackmagic ATEM integration."""
+
+from __future__ import annotations
+
+DOMAIN = "blackmagic_atem"
+MANUFACTURER = "Blackmagic Design"
+
+CONF_HOST = "host"
+CONF_PORT = "port"
+CONF_SECTIONS = "sections"
+
+DEFAULT_PORT = 9910
+
+# Sections, named after the main pages of ATEM Software Control. More follow
+# in later versions (media, audio, camera).
+SECTION_SWITCHING = "switching"
+ALL_SECTIONS = [SECTION_SWITCHING]
+DEFAULT_SECTIONS = [SECTION_SWITCHING]
+
+# Reconnect back-off while a switcher is off or unreachable (seconds).
+RECONNECT_MIN_DELAY = 2.0
+RECONNECT_MAX_DELAY = 60.0
+
+# Changes are collected for this long before entities are written, so a
+# burst of switcher updates becomes a single state write per entity.
+UPDATE_BUNDLE_DELAY = 0.05
+
+STORAGE_VERSION = 1
+
+# Fired for every message ("Warn") the switcher sends.
+EVENT_MIXER_MESSAGE = f"{DOMAIN}_mixer_message"

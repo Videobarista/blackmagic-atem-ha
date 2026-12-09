@@ -1,4 +1,5 @@
 {
-  "name": "Blackmagic ATEM Switcher",
-  "render_readme": true
+  "name": "Blackmagic ATEM",
+  "render_readme": true,
+  "homeassistant": "2025.2.0"
 }
