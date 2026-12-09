@@ -13,141 +13,118 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Videobarista/blackmagic-atem-ha?sort=semver)](https://github.com/Videobarista/blackmagic-atem-ha/releases)
 
-[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-atem-ha&category=integration)
+**Run your ATEM from Home Assistant.** Switch program and preview, fire
+macros, go on air, start a recording, ride faders and shade cameras — from a
+dashboard, a phone, a wall tablet or an automation. The switcher pushes every
+change instantly, so Home Assistant always shows what the switcher really does,
+also when someone works on the panel or in ATEM Software Control.
 
-Control Blackmagic Design ATEM live production switchers from Home Assistant:
-program and preview, cut and auto, fade to black, upstream and downstream
-keyers, aux outputs, multiview windows and macros, with the switcher's own
-state pushed to Home Assistant the moment it changes.
+- 🎛️ **Switching, media, audio and camera control** in one device per switcher
+- ⚡ **Instant**: push updates, no polling, a 25 fps transition gives a handful of state changes, not hundreds
+- 🔍 **Finds your switchers** on the network; works with every model from what the switcher reports about itself
+- 🧩 **Only what you need**: sections and cameras are opt-in, so a big switcher does not flood Home Assistant
+- 💬 **Tells you why**: the switcher's remarks ("DVE unavailable", "Cannot record: disk not formatted") in one sensor and event, not in your log
+- 🔒 **Local only**: its own implementation of the ATEM protocol, no cloud, no SDK, no extra Python packages
 
-The integration speaks the ATEM control protocol (UDP port 9910) with its own
-implementation, written for this project. No ATEM Software Control, no SDK,
-no extra Python packages, no cloud.
+## What you get
 
-## Status
+| Section | Entities |
+|---|---|
+| **Always** | connection, model, IP address, video mode, power supplies, mixer message; on streaming/recording models: on air and record switches with status, stream bitrate, cache and *streaming since*, recording time left |
+| **Switching** <sub>(on by default)</sub> | program/preview per M/E, cut, auto, fade to black, transition style and rates, upstream and downstream keyers, aux outputs, multiview windows, macros |
+| **Media** <sub>(opt-in)</sub> | still or clip per media player |
+| **Audio** <sub>(opt-in)</sub> | on/off/AFV, fader and pan per channel; Fairlight also input gain, delay, EQ, compressor and limiter |
+| **Camera** <sub>(opt-in, per camera)</sub> | iris, focus, zoom, gain, white balance, tint, shutter, detail, auto focus/iris/white balance; optional shading (lift, gamma, gain, offset, contrast, hue, saturation) |
 
-Version 1.0 covers **Switching** (with transition style and rates), **Media**
-(media player contents), **Audio** (on/off/AFV, fader, pan, and for Fairlight
-input gain, delay, EQ, compressor and limiter), **Camera** control (per chosen
-camera, shading optional) and **on air/record** with their status, the stream
-bitrate and the stream start time.
+Entity names start with their section (*Switching ME1 Program*, *Audio Mic 1 Fader*,
+*Camera 1 Iris*), so each section stays together on the device page.
 
-Tested on real hardware:
+<details>
+<summary><b>All entities in detail</b></summary>
 
-| Switcher | Protocol | Notes |
-|---|---|---|
-| ATEM Mini Extreme | 2.32 (firmware 10.3) | 1 M/E, Fairlight audio, aux outputs with their own source lists |
-| ATEM 2 M/E Production Studio 4K | 2.30 | 2 M/E, classic audio, two power supply inputs |
-
-Other ATEMs that speak protocol 2.28 or newer should work, since the
-integration builds its entities from what the switcher reports about itself
-(number of M/Es, keyers, aux outputs, sources and which source is allowed
-where). Older models (protocol below 2.28) are **untested**: they do not
-report per-output source lists, so the dropdowns then fall back to a list based on the type of each source.
-
-Camera control was tested on both switchers without cameras connected: the
-switchers accept and echo every value. The effect on a real camera, the stream
-bitrate and cache values, and recording to a disk have not been tested on
-hardware yet.
-
-## Features
-
-All entities are created from what your switcher reports, so a 1 M/E Mini and
-a 4 M/E Constellation each get exactly their own set. Everything belongs to one
-device per switcher. The names of section entities start with the section
-(*Switching ME1 Program*, *Media Player 1*, *Audio Input 1*, *Camera 1 Iris*), so
-the device page, which sorts by name, lists each section's entities together.
+<sub>
 
 **Always**
-- **Connection** (binary sensor): stays available, off when the switcher is unreachable.
-- **Model** (sensor): product name, plus protocol version and audio mixer type as attributes.
-- **Power supply** (binary sensor): one per power input; two on models with dual supplies.
-- **Video mode** (sensor), for example `1080p25`.
-- **Mixer message** (sensor): the switcher's own remarks, see [Mixer messages](#mixer-messages). Shows *Ready* after start-up and after reconnecting.
-- **IP address** (sensor): the address in use, with the port and the switcher's unique id as attributes. The unique id is also shown as the device's serial number.
-- On models that stream or record:
-  - **On air (streaming)** (switch) starts and stops streaming with the stream settings stored in the switcher (set them up in ATEM Software Control); **Streaming** (sensor): idle, connecting, streaming or stopping.
-  - **Stream bitrate** (sensor, Mbit/s) and **Stream cache used** (sensor, %) while streaming; zero otherwise.
-  - **Streaming since** (sensor, timestamp): when the current stream went on air. Dashboards show it as the running duration ("12 minutes ago"); unknown while not streaming.
-  - **Record** (switch) starts and stops recording; **Recording** (sensor): idle, recording or stopping, with the disk situation (`disk_status`: none, no_media, media_full, media_unformatted, ...) and the connected disks as attributes; **Recording time left** (sensor, minutes).
+- **Connection** (binary sensor): off when the switcher is unreachable. **Model**, **Video mode**, **IP address** (with port and unique id; the unique id is also the device's serial number) and **Power supply** (one per input; two on dual-supply models).
+- **Mixer message** (sensor): see [Mixer messages](#mixer-messages). Shows *Ready* after start-up and after reconnecting.
+- **On air (streaming)** (switch) with the stream settings stored in the switcher; **Streaming** (idle, connecting, streaming, stopping); **Stream bitrate** (Mbit/s) and **Stream cache used** (%) while streaming; **Streaming since** (timestamp, shown as the running duration).
+- **Record** (switch); **Recording** (idle, recording, stopping, with disk status and disks as attributes); **Recording time left** (minutes).
 
-**Switching section**
-- **ME*n* Program** and **ME*n* Preview** (selects): the dropdown lists the sources this M/E accepts.
-- **AUX *nn*** (selects, zero-padded so they sort): one entity per output, so one source can feed many outputs. Each dropdown only lists the sources the switcher allows on that output (on the ATEM Mini Extreme, for example, the *Direct* inputs are only allowed on their own aux output).
-- **ME*n* Cut** and **ME*n* Auto** (buttons). Both follow the M/E's *next transition* selection, see the sensor below.
-- **ME*n* Fade to black** (switch).
-- **ME*n* Key *k*** (switches): upstream keyers on air.
-- **DSK *k*** (switches): downstream keyers on air.
-- **ME*n* Transition style** (select): mix, dip, wipe, and DVE and stinger on models that have them. Cut and Auto use the selected style.
-- **ME*n* In transition** (binary sensor) and **ME*n* Next transition** (sensor).
-- **ME*n* Transition rate** (number, frames): the rate of the selected transition style (mix, dip, wipe or DVE), with the duration as `seconds:frames` and the style as attributes. Unavailable while a stinger is selected, since that runs its clip. **ME*n* Fade to black rate** (number, frames).
-- **Macro *nnn* *name*** (buttons): one per recorded macro, named after it and following renames; new macros appear without a restart. **Stop macro** (button) and **Macro running** (sensor).
-- **Multiview *m* Window *nn*** (selects): disabled by default, since there are many. Enable the ones you need. Some models keep their preview and program windows fixed; the switcher then ignores a change.
+**Switching**
+- **ME*n* Program** / **Preview** (selects): only the sources this M/E accepts.
+- **AUX *nn*** (selects): one per output, each listing only the sources allowed there.
+- **ME*n* Cut** / **Auto** (buttons), **Fade to black** (switch), **Key *k*** and **DSK *k*** (switches).
+- **ME*n* Transition style** (select): mix, dip, wipe, and DVE/stinger on models that have them. **Transition rate** and **Fade to black rate** (numbers, frames, with the duration as `seconds:frames`).
+- **ME*n* In transition** (binary sensor), **Next transition** (sensor).
+- **Macro *nnn* *name*** (buttons, following renames; new macros appear without a restart), **Stop macro**, **Macro running**.
+- **Multiview *m* Window *nn*** (selects, disabled by default).
 
-**Audio section** (off by default)
-- **Audio *input*** (selects): off, on or AFV (audio follow video) per audio input, for the classic audio mixer and for Fairlight. Inputs that cannot follow video (microphone, XLR, RCA) only offer off and on. A Fairlight input split into dual mono gets one entity per side (L and R).
-- **Audio *input* Fader** (number, dB) and **Audio *input* Pan** (number, -100 % left to +100 % right), for classic and Fairlight.
-- Fairlight only: **Audio *input* Gain** (input gain, dB), **Audio *input* Delay** (frames, only on inputs that have a delay), and **Audio *input* EQ**, **Compressor** and **Limiter** (switches, on/off). The classic audio mixer has no EQ or dynamics.
-- Audio levels (meters) are not available: the switcher only sends them on request at a high rate, which does not fit Home Assistant.
+**Media**: **Media player *n*** (select): the still or clip it holds.
 
-**Media section** (off by default)
-- **Media player *n*** (selects): which still or clip from the media pool the media player holds.
+**Audio**
+- **Audio *input*** (select): off, on or AFV; inputs that cannot follow video only offer off and on. Dual mono gets L and R.
+- **Fader** (dB) and **Pan** (−100 % left … +100 % right).
+- Fairlight only: **Gain** (dB), **Delay** (frames, on inputs that have one), **EQ**, **Compressor** and **Limiter** (switches). Audio meters are not available.
 
-**Camera section** (off by default)
+**Camera** — the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models); camera *n* is the camera on input *n*. That link is one-way, so you choose the cameras yourself. The switcher echoes every value, so the entities follow panels and ATEM Software Control too; a value nobody set since start-up shows as unknown.
+- **Iris**, **Focus**, **Zoom** (%), **Gain** (dB), **White balance** (K), **Tint**, **Shutter speed (1/x)**, **Detail** (select), **Auto focus**, **Auto iris**, **Auto white balance** (buttons).
+- With **shading**: **Lift**, **Gamma**, **Gain**, **Offset** for Y, R, G, B (R/G/B disabled by default), **Contrast**, **Hue**, **Saturation**, **Contrast pivot** and **Luma mix** (disabled by default), **Reset shading**.
 
-The switcher passes camera control to Blackmagic cameras over the SDI return
-(HDMI on ATEM Mini models). Camera *n* is the camera on input *n*. That link
-only goes one way, so the switcher cannot tell which cameras are connected:
-when you turn on the camera section, you choose the cameras yourself. The
-switcher remembers the last value it sent per camera and echoes every change,
-so the entities also follow ATEM Software Control and hardware panels. A value
-nobody has set since the switcher started shows as unknown until it is set.
+</sub>
+</details>
 
-Per camera (named *Camera n ...*, or *Camera 0n ...* with ten or more cameras so they sort):
-- **Iris**, **Focus** and **Zoom** (numbers, %). Zoom needs a lens that supports a zoom position.
-- **Gain** (number, dB), **White balance** (number, K), **Tint** (number), **Shutter speed (1/x)** (number, for example 50 for 1/50 s).
-- **Detail** (select): off, low, medium or high.
-- **Auto focus**, **Auto iris** and **Auto white balance** (buttons).
+## Tested on
 
-With **shading** turned on as well (a separate choice):
-- **Lift**, **Gamma**, **Gain** and **Offset** for **Y** (luma) and **R**, **G**, **B** (numbers). The red, green and blue ones start disabled; enable the ones you need.
-- **Contrast** (%), **Hue** (°) and **Saturation** (%), plus **Contrast pivot** and **Luma mix** (disabled by default).
-- **Reset shading** (button).
+| Switcher | Protocol | |
+|---|---|---|
+| ATEM Mini Extreme | 2.32 (firmware 10.3) | 1 M/E, Fairlight audio |
+| ATEM 2 M/E Production Studio 4K | 2.30 | 2 M/E, classic audio, dual power supply |
 
-## Requirements
-- An ATEM switcher with a network connection, reachable from Home Assistant on UDP port 9910.
-- Home Assistant 2025.8 or newer.
-- A free client slot on the switcher. ATEMs accept a limited number of simultaneous connections (panels, ATEM Software Control, this integration); each Home Assistant switcher entry uses one.
+<sub>Other ATEMs with protocol 2.28 or newer should work, since everything is built from what the switcher reports. Older models are untested (their dropdowns fall back to a list by source type). Camera control was tested without cameras connected (the switchers accept and echo every value); the stream bitrate and recording to a disk were not tested on hardware yet.</sub>
 
-## Installation (HACS)
-Click the **Open in HACS** button above, or add it by hand:
+## Installation
 
-1. HACS → three dots top right → *Custom repositories*.
-2. Add this repository's URL, category **Integration**.
-3. Install *Blackmagic ATEM* and restart Home Assistant.
+[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-atem-ha&category=integration)
 
-Manual install also works: copy `custom_components/blackmagic_atem` to your `config/custom_components/` folder and restart.
+1. Click the button, or in HACS: three dots → *Custom repositories* → this repository's URL, category **Integration**.
+2. Install **Blackmagic ATEM** and restart Home Assistant.
+3. Your switcher shows up under Settings → Devices & Services as discovered, or add it by hand with its IP address.
+4. Choose the **sections** (and, with Camera, the cameras and shading). Change them any time under *Configure* or *Reconfigure*.
 
-## Setup
-- **Discovered**: switchers on the same network show up under Settings → Devices & Services as discovered. Newer models announce themselves as `_switcher_ctrl._udp`, older ones as `_blackmagic._tcp` with `class=AtemSwitcher`. Other Blackmagic gear on the network (HyperDecks, SmartScopes, cameras) is ignored.
-- **By hand**: Settings → Devices & Services → *Add integration* → **Blackmagic ATEM**, then enter the IP address.
-- Choose the **sections** that get entities: Switching is on by default, Media, Audio and Camera are off, so a big switcher does not flood Home Assistant with entities you do not use. With Camera, the next step asks which cameras to add and whether to add shading. You can change all of this later under *Configure* or *Reconfigure* (which also changes the address).
-- The switcher's **unique id** (from its mDNS record, or from the switcher itself on newer firmware) identifies it. When it gets a new IP address, discovery updates the existing entry instead of adding a second device. To change the address yourself, use *Reconfigure* on the entry.
+<sub>Requires Home Assistant 2025.8 or newer, the switcher reachable on UDP port 9910, and one free client slot on the switcher (ATEMs accept a limited number of connections from panels, ATEM Software Control and this integration). Manual install: copy `custom_components/blackmagic_atem` to `config/custom_components/` and restart.</sub>
 
-## Removal
-1. Settings → Devices & Services → **Blackmagic ATEM** → three dots next to the switcher → *Delete*.
-2. In HACS, open *Blackmagic ATEM* → three dots → *Remove*, then restart Home Assistant.
+## Keeping the database small
 
-Besides its config entries, the integration stores one small file per switcher (the capabilities seen at the last connection, in `.storage/blackmagic_atem.<entry id>`). Home Assistant removes it together with the entry.
+A big switcher with every section and camera can have hundreds of entities. The
+recorder only stores a change, so controls nobody touches cost almost nothing,
+and disabled entities are not stored at all. To keep a whole section out of
+the history, exclude it in `configuration.yaml` (the section is part of every
+entity id; replace `studio_atem` with the name of your switcher):
+
+```yaml
+recorder:
+  exclude:
+    entity_globs:
+      - "*.studio_atem_camera_*"
+      - "*.studio_atem_audio_*"
+```
 
 ## Mixer messages
-While you work, a switcher sometimes refuses something and says why, for example
-*"DVE unavailable"* when a keyer needs the DVE that another keyer already uses.
-That is normal switcher behaviour, not an error of the integration, so these
-messages do not go to the Home Assistant log. They go to:
 
-- the **Mixer message** sensor (last message, with `received` time and a `count` attribute), handy on a dashboard;
-- the `blackmagic_atem_mixer_message` event, with `entry_id`, `host` and `message`, for automations.
+A switcher sometimes refuses something and says why, for example *"DVE
+unavailable"*. That is normal switcher behaviour, so it does not go to the
+Home Assistant log but to the **Mixer message** sensor (with `received` and
+`count`) and the `blackmagic_atem_mixer_message` event (`entry_id`, `host`,
+`message`).
+
+The switcher stays silent about most streaming and recording problems, so the
+integration adds its own remarks, also when started from a panel: *Cannot
+record: disk not formatted*, *Recording stopped: disk full*, *Streaming is still
+connecting after 10 s: check the stream settings and the network*, *Streaming
+connection lost* and *Streaming connected*.
+
+<details>
+<summary>Automation example</summary>
 
 ```yaml
 automation:
@@ -161,31 +138,11 @@ automation:
           title: "ATEM"
           message: "{{ trigger.event.data.message }}"
 ```
+</details>
 
-Many refusals are silent on the switcher's side: a source that is not allowed
-on an output, or a macro slot that is empty, is simply ignored. The
-integration therefore only offers allowed sources in its dropdowns.
+<details>
+<summary><b>Dashboard example</b></summary>
 
-The switcher stays silent about most streaming and recording problems, so the
-integration adds its own remarks to the same entity, also when the stream or
-recording was started from a panel or ATEM Software Control:
-
-- *Cannot record: disk not formatted* (or no disk, disk full): no command is sent
-  without a usable disk.
-- *Recording: disk too slow (dropping frames)*, *Recording stopped: disk full*.
-- *Streaming is still connecting after 10 s: check the stream settings and the
-  network* (without a working stream the switcher keeps trying forever),
-  *Streaming connection lost; the switcher keeps reconnecting*, *Streaming
-  connected* once it recovers, and *Streaming error: ...*.
-- *Recording did not start* or *Streaming did not start* when nothing happens.
-
-Real technical problems are logged: a lost or refused connection (all client
-slots taken) once per outage instead of on every retry, and unexpected errors
-with their details.
-
-## Dashboard examples
-
-### A small switcher panel
 ```yaml
 type: vertical-stack
 cards:
@@ -193,6 +150,7 @@ cards:
     entities:
       - select.atem_mini_extreme_switching_me1_program
       - select.atem_mini_extreme_switching_me1_preview
+      - select.atem_mini_extreme_switching_me1_transition_style
       - switch.atem_mini_extreme_switching_me1_fade_to_black
   - type: horizontal-stack
     cards:
@@ -203,64 +161,58 @@ cards:
   - type: tile
     entity: sensor.atem_mini_extreme_mixer_message
 ```
+</details>
 
-### Aux outputs as a matrix
-```yaml
-type: entities
-title: Outputs
-entities:
-  - select.atem_mini_extreme_switching_aux_01
-  - select.atem_mini_extreme_switching_aux_02
-  - select.atem_mini_extreme_switching_aux_03
-```
+<details>
+<summary><b>How it works</b></summary>
 
-## How it works
-- **Push, not polling.** The switcher sends its complete state on connect and afterwards every change. The integration acknowledges each packet and never polls.
-- **Bundled updates.** A transition produces an update for every frame (about 25 per second). The integration collects changes for 50 ms and only writes an entity when something it shows has changed, so an Auto transition gives a handful of state changes, not hundreds.
-- **Timecode is ignored.** Some models (the ATEM Mini Extreme among them) send their timecode on every frame. The integration drops it instead of writing it to Home Assistant.
-- **Switched off is normal.** When the switcher is unreachable, its entities show as unavailable (the connection sensor shows off) and the integration reconnects in the background with an increasing delay (2 s up to 60 s). This also applies when the switcher is already off while Home Assistant starts: setup does not fail, the entities come from the capabilities stored at the last connection. Going offline and coming back are each logged once at info level.
-- **Leaving cleanly.** The ATEM protocol has no goodbye message; a switcher frees the client slot about 5 seconds after the last acknowledgement. On a Home Assistant restart the slot is therefore free again within seconds.
-- **Layout changes.** Renamed sources and new or deleted macros are picked up live. If the switcher reports a different layout (another number of M/Es, keyers or outputs), the entry reloads by itself.
+<sub>
 
-## Security
-The ATEM control protocol has no password and no encryption: anyone on the same network can control the switcher, with or without this integration. The integration adds its own safeguards on top:
+- **Push, not polling.** The switcher sends its full state on connect and every change afterwards; changes are bundled for 50 ms and an entity is only written when what it shows changed. Per-frame timecode is ignored.
+- **Switched off is normal.** Entities become unavailable and the integration reconnects in the background (2 s up to 60 s). Also when the switcher is off while Home Assistant starts: the entities come from the capabilities stored at the last connection.
+- **Leaving cleanly.** The protocol has no goodbye; the switcher frees the slot about 5 s after the last acknowledgement.
+- **Layout changes.** Renamed sources and new macros are picked up live; a different layout (more M/Es, keyers, outputs) reloads the entry by itself.
+- **New address.** Discovery follows a switcher to a new IP address, after the new address confirms the switcher's unique id.
+- **Removal.** Delete the entry under Devices & Services, then remove the integration in HACS. The small capabilities file in `.storage` goes with the entry.
 
-- **Outbound only**: one UDP socket per switcher, connected to the configured address, so the operating system drops datagrams from anyone else. When a switcher is added by hand, one question is sent to the same address on its mDNS port to read its unique id. The integration listens on no ports, stores no credentials and has no external Python dependencies.
-- **Untrusted device data**: every packet and command is length-checked; malformed packets are counted and dropped; indexes are checked against the layout the switcher reported; the number of sources, macros, outputs and windows is capped; texts are cleaned of control characters and length-limited; the buffer for out-of-order packets and the queue of unacknowledged commands are bounded. A broken or fake switcher cannot make the integration grow without limit or crash Home Assistant.
-- **Validated commands**: every value sent to the switcher is range-checked before it is encoded.
-- **Stream key stays in the switcher**: the integration starts and stops streaming but never decodes, stores or shows the stream service settings or key.
-- **Checked input**: the host must be an IP address or a valid host name; ports, numbers and options are range-checked by Home Assistant and again before encoding.
-- **Announcements are verified**: when an mDNS announcement says a known switcher moved to a new address, the integration first connects to that address and only follows it when the switcher there reports the same unique id. A faked announcement cannot redirect Home Assistant to another device.
-- **No log floods**: an unexpected error while handling switcher data is logged once per session with its traceback, then only at debug level.
-- **Diagnostics** redact the address and unique id (on older models the unique id is the network card's MAC address).
-- **Signed release assets**: every release gets a zip of the integration with a signed SLSA provenance file, built by a GitHub workflow from the tagged code.
+</sub>
+</details>
 
-What the integration cannot do: the ATEM protocol itself has **no password and no encryption**. Anyone on the same network can control the switcher, including starting a live stream. Put AV equipment in its own network segment (VLAN), allow UDP 9910 only from Home Assistant and your ATEM Software Control computers, keep the switcher unreachable from the internet (no port forwarding), and use fixed DHCP reservations.
+<details>
+<summary><b>Security</b></summary>
 
-The real protection is the network. Put switchers, panels and the computers that run ATEM Software Control in their own VLAN, allow only those and Home Assistant to reach UDP 9910, and block connections from the switchers to other networks and the internet.
+<sub>
+
+The ATEM protocol has **no password and no encryption**: anyone on the same network can control the switcher, including starting a live stream. Only the network can protect that: put AV equipment in its own VLAN, allow UDP 9910 only from Home Assistant and your ATEM Software Control computers, keep switchers unreachable from the internet and use fixed DHCP reservations.
+
+What the integration adds on top:
+- **Outbound only**: one UDP socket per switcher, connected to its address; no listening ports, no stored credentials, no external Python packages.
+- **Untrusted device data**: every packet is length-checked, indexes are checked against the reported layout, counts and texts are capped and cleaned, buffers are bounded. A broken or fake switcher cannot make it grow without limit or crash Home Assistant.
+- **Validated input and commands**: the host must be an IP address or a valid host name; every value is range-checked before it is sent.
+- **Verified announcements**: a faked mDNS announcement cannot redirect Home Assistant to another device.
+- **Stream key stays in the switcher**: it is never decoded, stored or shown.
+- **Quiet logs**: unexpected errors are logged once per session; diagnostics redact the address and unique id (on older models the MAC address).
+- **Signed releases**: every release gets a zip with signed SLSA provenance, built by GitHub Actions. Ruff with the Bandit rules, CodeQL and OpenSSF Scorecard run on every change.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-## Local only
-The integration only talks to your switcher, never to the internet or any other service. Two automated checks back the **Local only** badge:
+</sub>
+</details>
 
-- `scripts/check_local_only.py` (the badge's workflow, standard library only) reads the manifest and the code: local IoT class, no cloud or webhook, no extra Python packages, no listeners, servers or HTTP clients, only UDP sockets connected to one remote address and only from the protocol client, and no hard-coded internet addresses. Every address comes from your configuration or from discovery.
-- The tests run the real protocol client against a simulated switcher and record every socket opened during the config flow, setup and commands, and check that all of them go to the address you entered.
+<details>
+<summary><b>Local only and quality scale</b></summary>
 
-The **IoT class** badge shows the class declared in the manifest (`local_push`: the switcher pushes changes over the local network).
+<sub>
 
-This covers the integration itself; what Home Assistant does (for example its optional analytics) is up to your Home Assistant settings.
+The integration only talks to your switcher. `scripts/check_local_only.py` (the **Local only** badge) checks the manifest and code: local IoT class, no cloud, no extra packages, no listeners or HTTP clients, only UDP sockets to one remote address, no hard-coded addresses. The tests also record every socket opened and check that each goes to the address you entered.
 
-## Quality scale
-This integration is aligned with the Home Assistant quality scale: **Bronze**. Home Assistant only grades core integrations, so this is a self-assessment, not an official tier. See [`quality_scale.yaml`](custom_components/blackmagic_atem/quality_scale.yaml) for the rule-by-rule status.
+Aligned with the Home Assistant quality scale **Bronze** (a self-assessment; Home Assistant only grades core integrations), see [`quality_scale.yaml`](custom_components/blackmagic_atem/quality_scale.yaml). One deliberate deviation: setup does not fail while a switcher is switched off, because in a studio that is normal.
 
-One deliberate deviation: the `test-before-setup` rule would make setup fail while a switcher is switched off. In a studio a switched-off switcher is normal, so this integration sets up anyway from the stored capabilities and reconnects in the background (the connection is still verified when you first add the switcher).
+</sub>
+</details>
 
 ## License
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Videobarista.
 
-Blackmagic Design, ATEM and Fairlight are trademarks of Blackmagic Design Pty
-Ltd. This project is an independent community integration and is not
-affiliated with or endorsed by Blackmagic Design. The protocol implementation
-is our own; the Blackmagic Switchers SDK was only used as a reference for the
-feature model, and none of its code is included.
+[MIT](LICENSE) © 2026 Videobarista.
+
+<sub>Blackmagic Design, ATEM and Fairlight are trademarks of Blackmagic Design Pty Ltd. This is an independent community integration, not affiliated with or endorsed by Blackmagic Design. The protocol implementation is our own; the Blackmagic Switchers SDK was only used as a reference for the feature model, and none of its code is included.</sub>
