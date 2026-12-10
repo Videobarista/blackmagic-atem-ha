@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "sensor": {
+      "camera_tally": {
+        "default": "mdi:video",
+        "state": {
+          "on_air": "mdi:record-circle",
+          "preview": "mdi:eye",
+          "off_air": "mdi:video-off-outline"
+        }
+      }
+    }
+  }
+}

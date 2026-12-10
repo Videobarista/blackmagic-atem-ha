@@ -868,59 +868,6 @@ def camera_entry(cameras: list[str], **options: Any) -> MockConfigEntry:
     )
 
 
-async def test_camera(hass: HomeAssistant) -> None:
-    """One entity per camera: iris as value, tally and every other value as attributes."""
-    client = await setup(hass, camera_entry(["1", "2"]))
-    camera = entity_id(hass, "number", "camera1_iris")
-    state = hass.states.get(camera)
-    assert state.name == "ATEM Mini Extreme Camera 1"
-    assert state.state == "0"
-    attributes = state.attributes
-    assert (attributes["on_air"], attributes["preview"]) == (True, True)
-    assert attributes["white_balance"] == 5150
-    assert attributes["shutter"] == 50
-    assert attributes["lift_y"] == 0.21
-    assert attributes["gain_y"] == 1.0
-    assert attributes["saturation"] == 100
-    assert attributes["detail"] == "low"
-    assert hass.states.get(entity_id(hass, "number", "camera2_iris")).attributes["on_air"] is False
-
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": camera, "value": 50}, blocking=True
-    )
-    assert client.sent[-1] == commands.camera_control(1, 0, 3, 0x80, (1024,))
-    await call(hass, "set_camera", camera, white_balance=4800, tint=10, lift_y=0.5, detail="high")
-    assert client.sent[-3:] == [
-        commands.camera_control(1, 1, 2, 2, (4800, 10)),
-        commands.camera_control(1, 8, 0, 0x80, (0, 0, 0, 1024)),
-        commands.camera_control(1, 1, 8, 1, (3,)),
-    ]
-    client.state.cameras[2].pop((8, 6), None)
-    await call(hass, "set_camera", entity_id(hass, "number", "camera2_iris"), hue=90)
-    assert client.sent[-1] == commands.camera_control(2, 8, 6, 0x80, (1024, 2048))
-    await call(hass, "camera_action", camera, action="auto_focus")
-    assert client.sent[-1] == commands.camera_control(1, 0, 1, 0)
-    with pytest.raises(ServiceValidationError):
-        await call(hass, "set_compressor", camera, enabled=True)
-    # Echo and tally update the entity.
-    client.push("CCdP", bytes([1, 0, 3, 0x80, 0, 0, 0, 1]) + bytes(8) + b"\x04\x00" + bytes(6))
-    client.push("TlSr", struct.pack(">H", 2) + bytes([0, 1, 0, 0, 2, 1]))
-    await flush(hass)
-    assert hass.states.get(camera).state == "50"
-    assert hass.states.get(camera).attributes["on_air"] is False
-    assert hass.states.get(entity_id(hass, "number", "camera2_iris")).attributes["on_air"] is True
-    client.push("CCdP", bytes([1, 1, 8, 1, 0, 1]) + bytes(10) + b"\x07" + bytes(7))
-    await flush(hass)
-    assert hass.states.get(camera).attributes["detail"] is None
-
-
-async def test_camera_names_sort(hass: HomeAssistant) -> None:
-    """With ten or more cameras the numbers get a leading zero."""
-    await setup(hass, camera_entry(["1", "12"]))
-    assert hass.states.get(entity_id(hass, "number", "camera1_iris")).name.endswith("Camera 01")
-    assert hass.states.get(entity_id(hass, "number", "camera12_iris")).name.endswith("Camera 12")
-
-
 async def test_inputs_on_air(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
     """Sources on air from the switcher's tally, "2,5" during a mix."""
     client = await setup(hass, mock_config_entry)
@@ -958,17 +905,14 @@ async def test_monitor_only(hass: HomeAssistant) -> None:
     style = hass.states.get(entity_id(hass, "sensor", "me1_style"))
     assert style.state == "mix"
     assert style.attributes["rate"] == 25
-    camera = hass.states.get(entity_id(hass, "sensor", "camera1_iris"))
-    assert camera.attributes["unit_of_measurement"] == "%"
-    assert camera.attributes["on_air"] is True
+    camera = hass.states.get(entity_id(hass, "sensor", "camera1"))
+    assert camera.state == "on_air"
     ftb = hass.states.get(entity_id(hass, "binary_sensor", "me1_fade_to_black"))
     assert ftb.state == STATE_OFF
     assert ftb.attributes["rate"] == 25
     sent = len(client.sent)
     with pytest.raises(ServiceValidationError):
-        await call(
-            hass, "camera_action", entity_id(hass, "sensor", "camera1_iris"), action="auto_iris"
-        )
+        await call(hass, "camera_action", entity_id(hass, "sensor", "camera1"), action="auto_iris")
     with pytest.raises(HomeAssistantError):
         await entry.runtime_data.async_send(commands.cut(0))
     assert len(client.sent) == sent
@@ -994,7 +938,7 @@ async def test_options_flow_cameras_loaded(
     )
     await hass.async_block_till_done()
     assert mock_config_entry.options["cameras"] == ["1"]
-    assert hass.states.get(entity_id(hass, "number", "camera1_iris")) is not None
+    assert hass.states.get(entity_id(hass, "sensor", "camera1")) is not None
 
 
 async def test_actions_need_a_loaded_switcher(
@@ -1007,3 +951,84 @@ async def test_actions_need_a_loaded_switcher(
     with pytest.raises(ServiceValidationError):
         await call(hass, "set_rates", style, transition_rate=30)
     assert client
+
+
+async def test_camera(hass: HomeAssistant) -> None:
+    """One sensor per camera: tally as state, iris (f-number) and everything else as attributes."""
+    client = await setup(hass, camera_entry(["1", "2"]))
+    camera = entity_id(hass, "sensor", "camera1")
+    state = hass.states.get(camera)
+    assert state.name == "ATEM Mini Extreme Camera 1"
+    assert state.state == "on_air"
+    attributes = state.attributes
+    assert attributes["iris"] == 1.2  # aperture value 1292 in the capture
+    assert attributes["white_balance"] == 5150
+    assert attributes["shutter"] == 50
+    assert attributes["lift_y"] == 0.21
+    assert attributes["gain_y"] == 1.0
+    assert attributes["saturation"] == 100
+    assert attributes["detail"] == "low"
+    assert hass.states.get(entity_id(hass, "sensor", "camera2")).state == "off_air"
+    # Old number entities of 2.0 are gone.
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("number", DOMAIN, f"{MINI_UID}_camera1_iris") is None
+
+    await call(hass, "set_camera", camera, iris=4, white_balance=4800, tint=10, lift_y=0.5)
+    assert client.sent[-3:] == [
+        commands.camera_control(1, 0, 2, 0x80, (8192,)),
+        commands.camera_control(1, 1, 2, 2, (4800, 10)),
+        commands.camera_control(1, 8, 0, 0x80, (0, 0, 0, 1024)),
+    ]
+    await call(hass, "set_camera", camera, detail="high")
+    assert client.sent[-1] == commands.camera_control(1, 1, 8, 1, (3,))
+    client.state.cameras[2].pop((8, 6), None)
+    await call(hass, "set_camera", entity_id(hass, "sensor", "camera2"), hue=90)
+    assert client.sent[-1] == commands.camera_control(2, 8, 6, 0x80, (1024, 2048))
+    await call(hass, "camera_action", camera, action="auto_focus")
+    assert client.sent[-1] == commands.camera_control(1, 0, 1, 0)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_compressor", camera, enabled=True)
+    # Echo and tally update the entity; shading not sent yet is neutral.
+    client.push("CCdP", bytes([1, 0, 2, 0x80, 0, 0, 0, 1]) + bytes(8) + b"\x20\x00" + bytes(6))
+    client.push("TlSr", struct.pack(">H", 2) + bytes([0, 1, 2, 0, 2, 1]))
+    client.state.cameras[1].pop((8, 6), None)
+    client.push("CCdP", bytes([1, 1, 8, 1, 0, 1]) + bytes(10) + b"\x07" + bytes(7))
+    await flush(hass)
+    state = hass.states.get(camera)
+    assert state.attributes["iris"] == 4.0
+    assert state.state == "preview"
+    assert state.attributes["hue"] == 0
+    assert state.attributes["saturation"] == 100
+    assert state.attributes["detail"] is None
+    assert hass.states.get(entity_id(hass, "sensor", "camera2")).state == "on_air"
+    del client.state.cameras[2]
+    entry_hub = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    entry_hub._notify_all()
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id(hass, "sensor", "camera2")).attributes["focus"] is None
+
+
+async def test_camera_names_sort(hass: HomeAssistant) -> None:
+    """With ten or more cameras the numbers get a leading zero."""
+    await setup(hass, camera_entry(["1", "12"]))
+    assert hass.states.get(entity_id(hass, "sensor", "camera1")).name.endswith("Camera 01")
+    assert hass.states.get(entity_id(hass, "sensor", "camera12")).name.endswith("Camera 12")
+
+
+async def test_tile_features_are_served(hass: HomeAssistant) -> None:
+    """The bundled tile features are served by Home Assistant and loaded on dashboards."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from custom_components.blackmagic_atem import FRONTEND_URL, async_register_frontend
+
+    # Without the frontend (as in these tests) nothing is registered.
+    await async_register_frontend(hass)
+    hass.http = MagicMock()
+    hass.http.async_register_static_paths = AsyncMock()
+    hass.config.components.add("frontend")
+    with patch("homeassistant.components.frontend.add_extra_js_url") as add_url:
+        await async_register_frontend(hass)
+    config = hass.http.async_register_static_paths.call_args.args[0][0]
+    assert config.url_path == FRONTEND_URL
+    assert config.path.endswith("frontend/atem-features.js")
+    assert add_url.call_args.args[1].startswith(f"{FRONTEND_URL}?v=")

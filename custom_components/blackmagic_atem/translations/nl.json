@@ -46,7 +46,7 @@
       },
       "cameras": {
         "title": "Camera's",
-        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de iris, met focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen.",
+        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de tally (on air, preview, off air), met iris, focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen of de tile-features van de camera.",
         "data": {
           "cameras": "Camera's"
         }
@@ -83,7 +83,7 @@
       },
       "cameras": {
         "title": "Camera's",
-        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de iris, met focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen.",
+        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de tally (on air, preview, off air), met iris, focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen of de tile-features van de camera.",
         "data": {
           "cameras": "Camera's"
         }
@@ -152,6 +152,13 @@
           "wipe": "Wipe",
           "dve": "DVE",
           "stinger": "Stinger"
+        }
+      },
+      "camera_tally": {
+        "state": {
+          "on_air": "On air",
+          "preview": "Preview",
+          "off_air": "Off air"
         }
       }
     },
@@ -296,7 +303,7 @@
       "fields": {
         "iris": {
           "name": "Iris",
-          "description": "Irisopening, 0–100 %."
+          "description": "Iris als f-getal, bijvoorbeeld 2.8."
         },
         "focus": {
           "name": "Focus",

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -12,6 +14,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, STORAGE_VERSION
 from .hub import AtemHub
@@ -31,10 +34,31 @@ PLATFORMS: list[Platform] = [
 type AtemConfigEntry = ConfigEntry[AtemHub]
 
 
+FRONTEND_URL = f"/{DOMAIN}/atem-features.js"
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions once for the integration."""
+    """Register the actions and the tile features once for the integration."""
     async_register_services(hass)
+    await async_register_frontend(hass)
     return True
+
+
+async def async_register_frontend(hass: HomeAssistant) -> None:
+    """Serve the bundled tile features and load them on every dashboard.
+
+    Home Assistant's own web server serves the file; nothing else is opened.
+    """
+    if hass.http is None or "frontend" not in hass.config.components:
+        return
+    from homeassistant.components.frontend import add_extra_js_url  # noqa: PLC0415
+    from homeassistant.components.http import StaticPathConfig  # noqa: PLC0415
+
+    path = Path(__file__).parent / "frontend" / "atem-features.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(FRONTEND_URL, str(path), True)])
+    # The version in the URL makes browsers fetch the new file after an update.
+    version = (await async_get_integration(hass, DOMAIN)).version
+    add_extra_js_url(hass, f"{FRONTEND_URL}?v={version}")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AtemConfigEntry) -> bool:

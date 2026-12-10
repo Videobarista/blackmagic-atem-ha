@@ -11,6 +11,7 @@ camera control protocol.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 from .atem.state import CAMERA_FIXED16, CAMERA_INT8, CAMERA_INT16, CAMERA_INT32, CAMERA_VOID
 
@@ -30,6 +31,8 @@ class CameraValue:
     index: int = 0
     factor: float = 1.0  # shown value = raw * factor (or factor / raw when reciprocal)
     reciprocal: bool = False
+    # Aperture value (fixed point) shown as an f-number: f = sqrt(2 ** value).
+    fstop: bool = False
     minimum: float = 0.0
     maximum: float = 100.0
     step: float = 1.0
@@ -41,6 +44,8 @@ class CameraValue:
 
     def to_display(self, raw: int) -> float | None:
         """Raw camera value to the value shown in Home Assistant."""
+        if self.fstop:
+            return round(math.sqrt(2 ** (raw / FIXED)), 1)
         if self.reciprocal:
             return round(self.factor / raw) if raw > 0 else None
         value = raw * self.factor
@@ -48,7 +53,12 @@ class CameraValue:
 
     def to_raw(self, value: float) -> int:
         """Value from Home Assistant to the raw camera value (clamped to the data type)."""
-        raw = round(self.factor / value) if self.reciprocal else round(value / self.factor)
+        if self.fstop:
+            raw = round(2 * math.log2(max(value, 1.0)) * FIXED)
+        elif self.reciprocal:
+            raw = round(self.factor / value)
+        else:
+            raw = round(value / self.factor)
         low, high = {
             CAMERA_INT8: (-128, 127),
             CAMERA_INT16: (-32768, 32767),
@@ -75,7 +85,18 @@ PERCENT = 100 / FIXED
 
 CAMERA_VALUES: tuple[CameraValue, ...] = (
     CameraValue(
-        "iris", "Iris", 0, 3, CAMERA_FIXED16, (0,), factor=PERCENT, unit="%", icon="mdi:camera-iris"
+        # The f-stop the switcher keeps per camera (ATEM Software Control uses it too).
+        "iris",
+        "Iris",
+        0,
+        2,
+        CAMERA_FIXED16,
+        (11776,),
+        fstop=True,
+        minimum=1.0,
+        maximum=32.0,
+        step=0.1,
+        icon="mdi:camera-iris",
     ),
     CameraValue(
         "focus",

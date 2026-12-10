@@ -46,7 +46,7 @@
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its iris, with focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action.",
+        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
         "data": {
           "cameras": "Cameras"
         }
@@ -83,7 +83,7 @@
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its iris, with focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action.",
+        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
         "data": {
           "cameras": "Cameras"
         }
@@ -152,6 +152,13 @@
           "wipe": "Wipe",
           "dve": "DVE",
           "stinger": "Stinger"
+        }
+      },
+      "camera_tally": {
+        "state": {
+          "on_air": "On air",
+          "preview": "Preview",
+          "off_air": "Off air"
         }
       }
     },
@@ -296,7 +303,7 @@
       "fields": {
         "iris": {
           "name": "Iris",
-          "description": "Iris opening, 0–100 %."
+          "description": "Iris as f-number, for example 2.8."
         },
         "focus": {
           "name": "Focus",

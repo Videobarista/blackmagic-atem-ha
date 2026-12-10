@@ -36,7 +36,7 @@ Control.
 | **Switching** <sub>(on by default)</sub> | program/preview per M/E, cut, auto, fade to black, transition style (with its rate), upstream and downstream keyers, aux outputs, multiview windows, macros |
 | **Media** <sub>(opt-in)</sub> | still or clip per media player |
 | **Audio** <sub>(opt-in)</sub> | per channel: a **strip** (fader, with pan, gain, EQ, compressor and limiter as attributes) and its **AFV** select (off, on, audio follow video) |
-| **Camera** <sub>(opt-in, per camera)</sub> | per camera: one entity (iris, with focus, zoom, gain, white balance, shutter, detail and full shading as attributes) |
+| **Camera** <sub>(opt-in, per camera)</sub> | per camera: one entity showing its tally (on air, preview, off air), with iris (f-stop), focus, zoom, gain, white balance, shutter, detail and full shading as attributes |
 
 Names start with their section (*Switching ME1 Program*, *Audio Mic 1*, *Camera 1*),
 so each section stays together on the device page. Everything that has no
@@ -70,42 +70,60 @@ entity of its own is set with an [action](#actions).
 - The classic audio mixer has no gain, EQ or dynamics. Audio meters and input delay are not available.
 
 **Camera** — the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models); camera *n* is the camera on input *n*. That link is one-way, so you choose the cameras yourself. The switcher echoes every value, so the entities follow panels and ATEM Software Control too; a value nobody set since start-up shows as unknown.
-- **Camera *n*** (number): the iris in %. Attributes: `on_air` and `preview` (tally of its input), `focus`, `zoom`, `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`.
+- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` and `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. Shading the switcher has not sent yet shows its neutral value (lift 0, gain 1.0, contrast and saturation 100 %).
 
-Detail attributes are kept out of the recorder; `on_air` and `preview` are recorded.
+Detail attributes are kept out of the recorder; the states (fader, tally) and `on_air` are recorded.
 
 </sub>
 </details>
 
 ## Intended use: tiles
 
-Each strip and camera is meant to become one tile on a dashboard, the way a
-technician sees it. The main control works in a standard tile today; more
-tile features (pan, dynamics, white balance, shading) are planned.
+Each strip and each camera is meant to be one tile on a dashboard, the way a
+technician sees it. The integration brings its own **tile features**: open a
+tile card, choose *Add feature*, and the ATEM features that fit that entity
+appear in the list, next to Home Assistant's own.
+
+| Tile entity | Features to add |
+|---|---|
+| Audio strip (*Audio Mic 1*) | **Numeric input** (the fader, Home Assistant's own), **ATEM pan**, and for Fairlight **ATEM gain**, **ATEM EQ / dynamics**, **ATEM compressor**, **ATEM limiter** |
+| Audio strip AFV (*Audio Mic 1 AFV*) | **Select options** (Home Assistant's own) |
+| Camera (*Camera 1*) | **ATEM iris** (third stops and auto iris), **ATEM focus** (with auto focus), **ATEM white balance** (with auto white balance), **ATEM gain / shutter**, **ATEM shading** (pick lift, gamma, gain, offset, contrast, saturation, hue … and set it) |
+
+To also *show* values in the tile, use the tile's **State content** setting: it
+lists every attribute of the entity to pick from. Useful ones: `on_air` and
+`pan` for a strip (`compressor`, `compressor_threshold` on Fairlight), and
+`iris`, `white_balance`, `gain` and `shutter` for a camera.
 
 ```yaml
-# An audio strip: fader slider, with the AFV choice next to it
-type: grid
-columns: 2
-cards:
-  - type: tile
-    entity: number.studio_atem_audio_mic_1
-    features:
-      - type: numeric-input
-        style: slider
-  - type: tile
-    entity: select.studio_atem_audio_mic_1_afv
-    features:
-      - type: select-options
-```
-
-```yaml
-# A camera: iris slider; tally, white balance and focus in its attributes
+# An audio strip: fader, pan and dynamics; on air and pan shown next to the fader
 type: tile
-entity: number.studio_atem_camera_1
+entity: number.studio_atem_audio_mic_1
+state_content:
+  - state
+  - on_air
+  - pan
 features:
   - type: numeric-input
     style: slider
+  - type: custom:atem-pan
+  - type: custom:atem-dynamics
+  - type: custom:atem-compressor
+```
+
+```yaml
+# A camera: tally as state, iris and white balance shown and controlled
+type: tile
+entity: sensor.studio_atem_camera_1
+state_content:
+  - state
+  - iris
+  - white_balance
+features:
+  - type: custom:atem-iris
+  - type: custom:atem-white-balance
+  - type: custom:atem-gain-shutter
+  - type: custom:atem-shading
 ```
 
 ```yaml
@@ -114,6 +132,8 @@ type: tile
 entity: sensor.studio_atem_inputs_on_air
 ```
 
+<sub>The tile features come with the integration (no separate install) and are loaded on every dashboard. After an update, reload the browser once if a feature does not appear.</sub>
+
 ## Actions
 
 | Action | Target | Sets |
@@ -121,7 +141,7 @@ entity: sensor.studio_atem_inputs_on_air
 | `blackmagic_atem.set_audio` | audio strip | fader, pan, gain, EQ on/off, EQ gain, make-up gain |
 | `blackmagic_atem.set_compressor` | audio strip (Fairlight) | on/off, threshold, ratio, attack, hold, release |
 | `blackmagic_atem.set_limiter` | audio strip (Fairlight) | on/off, threshold, attack, hold, release |
-| `blackmagic_atem.set_camera` | camera | iris, focus, zoom, gain, white balance, tint, shutter, detail, all shading values |
+| `blackmagic_atem.set_camera` | camera | iris (f-number), focus, zoom, gain, white balance, tint, shutter, detail, all shading values |
 | `blackmagic_atem.camera_action` | camera | auto focus, auto iris, auto white balance, reset shading |
 | `blackmagic_atem.set_rates` | transition style or fade to black | transition rate, fade to black rate (frames) |
 
@@ -142,8 +162,9 @@ data:
 Turn on **Monitor only** when adding the switcher (or later under *Configure*)
 to watch a switcher without being able to touch it: every select, number and
 switch becomes a read-only sensor with the same attributes, buttons are left
-out, and the actions refuse. Handy for a status screen, tally lights or
-logging, next to an operator who works on the panel.
+out, and the actions refuse (the ATEM tile features of a camera then only
+show values). Handy for a status screen, tally lights or logging, next to an
+operator who works on the panel.
 
 ## Tested on
 
@@ -277,7 +298,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 <sub>
 
-The integration only talks to your switcher. `scripts/check_local_only.py` (the **Local only** badge) checks the manifest and code: local IoT class, no cloud, no extra packages, no listeners or HTTP clients, only UDP sockets to one remote address, no hard-coded addresses. The tests also record every socket opened and check that each goes to the address you entered.
+The integration only talks to your switcher. `scripts/check_local_only.py` (the **Local only** badge) checks the manifest and code: local IoT class, no cloud, no extra packages, no listeners or HTTP clients, only UDP sockets to one remote address, no hard-coded addresses. The bundled tile features are one JavaScript file served by Home Assistant's own web server; the check makes sure it makes no network calls and contains no addresses. The tests also record every socket opened and check that each goes to the address you entered.
 
 Aligned with the Home Assistant quality scale **Bronze** (a self-assessment; Home Assistant only grades core integrations), see [`quality_scale.yaml`](custom_components/blackmagic_atem/quality_scale.yaml). One deliberate deviation: setup does not fail while a switcher is switched off, because in a studio that is normal.
 

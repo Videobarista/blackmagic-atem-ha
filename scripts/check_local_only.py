@@ -7,6 +7,10 @@ anything that could send data elsewhere:
 1. Manifest: the IoT class is local, no cloud or webhook dependencies, and no
    Python requirements other than the ones explicitly allowed below.
 2. No listeners: nothing opens a server, webhook, HTTP view or UDP socket.
+   The one exception: the bundled tile features (a JavaScript file in the
+   integration) are served as a static file by Home Assistant's own web
+   server, registered from FRONTEND_FILES only. The JavaScript itself may not
+   make any network call or contain an address.
 3. No other network libraries: this integration speaks the ATEM protocol
    over UDP, so only asyncio datagram endpoints connected to one remote
    address are allowed (remote_addr, no local_addr, no broadcast), only in
@@ -39,6 +43,16 @@ import sys
 CONNECTION_FILES = {"client.py", "discovery.py"}
 # Files that may create Home Assistant HTTP client sessions (none: no HTTP).
 SESSION_FILES: set[str] = set()
+# Files that may register the bundled frontend file with Home Assistant's own
+# web server, and the only names they may import for that.
+FRONTEND_FILES = {"__init__.py"}
+FRONTEND_IMPORTS = {("homeassistant.components.http", "StaticPathConfig")}
+# What the bundled JavaScript may not contain: network calls or remote code.
+_JS_FORBIDDEN = re.compile(
+    r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts)\b|\bimport\s*\(|"
+    r"(?:https?|wss?):|//[a-z0-9.-]+\.[a-z]{2,}",
+    re.IGNORECASE,
+)
 # Names of the integration's own client object (defined in CONNECTION_FILES);
 # calls such as self.client.connect() go through it.
 CLIENT_NAMES = {"client"}
@@ -150,6 +164,13 @@ def check_source(path: Path, relative: str) -> list[str]:
 
     for node in ast.walk(tree):
         where = f"{relative}:{getattr(node, 'lineno', '?')}"
+        if (
+            isinstance(node, ast.ImportFrom)
+            and path.name in FRONTEND_FILES
+            and node.names
+            and all((node.module, alias.name) in FRONTEND_IMPORTS for alias in node.names)
+        ):
+            continue
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = (
                 [alias.name for alias in node.names]
@@ -198,6 +219,15 @@ def check_source(path: Path, relative: str) -> list[str]:
     return problems
 
 
+def check_frontend(path: Path, relative: str) -> list[str]:
+    """Check a bundled JavaScript file: no network calls, no remote code, no addresses."""
+    problems = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        for match in _JS_FORBIDDEN.finditer(line):
+            problems.append(f"{relative}:{number}: {match.group(0)!r} in frontend code")
+    return problems
+
+
 def find_integration(argv: list[str]) -> Path:
     """Return the integration folder (argument, or the only one in custom_components)."""
     if len(argv) > 1:
@@ -216,6 +246,9 @@ def main(argv: list[str]) -> int:
     files = sorted(integration.rglob("*.py"))
     for path in files:
         problems += check_source(path, str(path.relative_to(integration.parent)))
+    scripts = sorted(integration.rglob("*.js"))
+    for path in scripts:
+        problems += check_frontend(path, str(path.relative_to(integration.parent)))
 
     print(f"Local-only check of {integration.name}: {len(files)} Python files")
     if problems:
@@ -227,6 +260,8 @@ def main(argv: list[str]) -> int:
     print("  OK   no HTTP clients: connected UDP to the switcher only")
     print(f"  OK   connections only from {', '.join(sorted(CONNECTION_FILES))}")
     print("  OK   no hard-coded internet addresses")
+    if scripts:
+        print(f"  OK   frontend ({len(scripts)} file): served by Home Assistant, no network calls")
     return 0
 
 

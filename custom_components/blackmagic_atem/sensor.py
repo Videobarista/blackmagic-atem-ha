@@ -15,14 +15,23 @@ from .atem import (
     RECORDING_STATES,
     STREAMING_STATES,
     VIDEO_MODES,
+    commands,
     recording_error,
     recording_state,
     streaming_error,
     streaming_state,
 )
-from .atem.state import PORT_EXTERNAL
-from .const import SECTION_SWITCHING
-from .entity import AtemEntity, MonitorSensor
+from .atem.state import CAMERA_INT8, PORT_EXTERNAL
+from .camera import (
+    CAMERA_ACTIONS,
+    CAMERA_VALUES,
+    DETAIL_OPTIONS,
+    DETAIL_PARAMETER,
+    CameraValue,
+    current_values,
+)
+from .const import SECTION_CAMERA, SECTION_SWITCHING
+from .entity import DETAIL_ATTRIBUTES, AtemEntity, MonitorSensor, camera_label
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -53,6 +62,7 @@ async def async_setup_entry(
         entities.append(RecordingTimeSensor(hub))
     if SECTION_SWITCHING in hub.sections:
         entities.append(MacroRunningSensor(hub))
+    entities.extend(CameraSensor(hub, camera) for camera in hub.cameras)
     if hub.monitor_only:
         # Every select and number, shown read-only.
         from . import number, select  # noqa: PLC0415
@@ -374,3 +384,94 @@ class AddressSensor(AtemEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Port and the switcher's unique id."""
         return {"port": self.hub.port, "unique_id": self.hub.serial}
+
+
+_VALUES = {value.key: value for value in CAMERA_VALUES}
+CAMERA_STATES = ["on_air", "preview", "off_air"]
+
+
+class CameraSensor(AtemEntity, SensorEntity):
+    """A camera: its state is its tally (on air, preview, off air).
+
+    Iris (f-number), focus, zoom, gain, white balance, tint, shutter, detail
+    and shading are attributes, set with the set_camera and camera_action
+    actions or the camera's tile features.
+    """
+
+    _section = SECTION_CAMERA
+    _unrecorded_attributes = DETAIL_ATTRIBUTES
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = CAMERA_STATES
+    _attr_translation_key = "camera_tally"
+
+    def __init__(self, hub: AtemHub, camera: int) -> None:
+        super().__init__(hub, f"camera{camera}", camera_label(hub, camera))
+        self._camera = camera
+        self._listen = (("camera", camera), ("tally",))
+        hub.anchors[self.unique_id] = self
+
+    def _reported(self, spec: CameraValue) -> tuple[int, ...] | None:
+        return self.hub.client.state.cameras.get(self._camera, {}).get(
+            (spec.category, spec.parameter)
+        )
+
+    def _value(self, spec: CameraValue) -> float | None:
+        reported = self._reported(spec)
+        if reported and len(reported) > spec.index:
+            return spec.to_display(reported[spec.index])
+        # Shading the switcher has not sent yet is neutral (lift 0, gain 1.0, ...).
+        return spec.to_display(spec.defaults[spec.index]) if spec.shading else None
+
+    @property
+    def native_value(self) -> str:
+        """Tally of the camera's input."""
+        tally = self.hub.client.state.tally.get(self._camera, 0)
+        if tally & 1:
+            return "on_air"
+        return "preview" if tally & 2 else "off_air"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Every camera value; values nobody set since start-up are empty."""
+        attributes: dict[str, Any] = {spec.key: self._value(spec) for spec in CAMERA_VALUES}
+        detail = self.hub.client.state.cameras.get(self._camera, {}).get(DETAIL_PARAMETER)
+        attributes["detail"] = (
+            next((name for name, code in DETAIL_OPTIONS.items() if code == detail[0]), None)
+            if detail
+            else None
+        )
+        return attributes
+
+    async def async_set_camera(self, **values: Any) -> None:
+        """Action set_camera: the given values, one command per camera parameter."""
+        detail = values.pop("detail", None)
+        groups: dict[tuple[int, int], list[CameraValue]] = {}
+        for key in values:
+            spec = _VALUES[key]
+            groups.setdefault((spec.category, spec.parameter), []).append(spec)
+        to_send = []
+        for specs in groups.values():
+            first = specs[0]
+            raw = current_values(self._reported(first), first.defaults)
+            for spec in specs:
+                raw[spec.index] = spec.to_raw(values[spec.key])
+            to_send.append(
+                commands.camera_control(
+                    self._camera, first.category, first.parameter, first.kind, tuple(raw)
+                )
+            )
+        if detail is not None:
+            to_send.append(
+                commands.camera_control(
+                    self._camera, *DETAIL_PARAMETER, CAMERA_INT8, (DETAIL_OPTIONS[detail],)
+                )
+            )
+        await self.hub.async_send(*to_send)
+
+    async def async_camera_action(self, *, action: str) -> None:
+        """Action camera_action: auto focus, auto iris, auto white balance, reset shading."""
+        spec = next(item for item in CAMERA_ACTIONS if item.key == action)
+        await self.hub.async_send(
+            commands.camera_control(self._camera, spec.category, spec.parameter, spec.kind)
+        )
