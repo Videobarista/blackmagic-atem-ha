@@ -213,7 +213,7 @@
   "services": {
     "set_audio": {
       "name": "Audio instellen",
-      "description": "Fader, pan, gain, EQ of make-up gain van een audiostrip. Alleen de opgegeven waarden veranderen; de klassieke audiomixer heeft alleen fader en pan.",
+      "description": "Fader, pan, gain, delay, EQ of make-up gain van een audiostrip. Alleen de opgegeven waarden veranderen; de klassieke audiomixer heeft alleen fader en pan.",
       "fields": {
         "fader": {
           "name": "Fader",
@@ -226,6 +226,10 @@
         "gain": {
           "name": "Gain",
           "description": "Ingangsgain in dB (Fairlight)."
+        },
+        "delay": {
+          "name": "Delay",
+          "description": "Delay in frames, bij ingangen die dat hebben (Fairlight; de mic-ingangen bij ATEM Mini-modellen)."
         },
         "eq": {
           "name": "EQ",
@@ -271,6 +275,16 @@
         }
       }
     },
+    "set_expander": {
+      "name": "Expander instellen",
+      "description": "Expander (compander) van een Fairlight-audiostrip aan of uit.",
+      "fields": {
+        "enabled": {
+          "name": "Aan",
+          "description": "Expander aan of uit."
+        }
+      }
+    },
     "set_limiter": {
       "name": "Limiter instellen",
       "description": "Limiter van een Fairlight-audiostrip. Alleen de opgegeven waarden veranderen.",
@@ -307,7 +321,7 @@
         },
         "focus": {
           "name": "Focus",
-          "description": "Focuspositie, 0–100 %."
+          "description": "Focus, 0 (dichtbij) tot 100 (ver)."
         },
         "zoom": {
           "name": "Zoom",

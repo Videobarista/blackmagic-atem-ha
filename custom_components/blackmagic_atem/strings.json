@@ -213,7 +213,7 @@
   "services": {
     "set_audio": {
       "name": "Set audio",
-      "description": "Set fader, pan, gain, EQ or make-up gain of an audio strip. Only the values you give change; the classic audio mixer only has fader and pan.",
+      "description": "Set fader, pan, gain, delay, EQ or make-up gain of an audio strip. Only the values you give change; the classic audio mixer only has fader and pan.",
       "fields": {
         "fader": {
           "name": "Fader",
@@ -226,6 +226,10 @@
         "gain": {
           "name": "Gain",
           "description": "Input gain in dB (Fairlight)."
+        },
+        "delay": {
+          "name": "Delay",
+          "description": "Delay in frames, on inputs that have one (Fairlight; microphone inputs on ATEM Mini models)."
         },
         "eq": {
           "name": "EQ",
@@ -271,6 +275,16 @@
         }
       }
     },
+    "set_expander": {
+      "name": "Set expander",
+      "description": "Expander (compander) of a Fairlight audio strip on or off.",
+      "fields": {
+        "enabled": {
+          "name": "On",
+          "description": "Expander on or off."
+        }
+      }
+    },
     "set_limiter": {
       "name": "Set limiter",
       "description": "Limiter of a Fairlight audio strip. Only the values you give change.",
@@ -307,7 +321,7 @@
         },
         "focus": {
           "name": "Focus",
-          "description": "Focus position, 0–100 %."
+          "description": "Focus, 0 (near) to 100 (far)."
         },
         "zoom": {
           "name": "Zoom",

@@ -269,8 +269,7 @@ def fairlight_source(
     makeup_gain: int | None = None,
 ) -> bytes:
     """Set fader, input gain, EQ gain, make-up gain (all dB * 100), balance, EQ on/off
-    or delay (frames) of a source. Delay is not confirmed on hardware: a Mini Extreme
-    did not change it, so the integration does not use it.
+    or delay (frames, only on sources that have a delay) of a source.
 
     Only the given values change (field mask), as on the Mini Extreme.
     """
@@ -379,6 +378,16 @@ def fairlight_limiter(
     struct.pack_into(">H", data, 2, _index(index, 0x10000, "audio input"))
     struct.pack_into(">q", data, 8, _source_ok(source))
     return build_command("CILP", bytes(data))
+
+
+def fairlight_expander(index: int, source: int, *, enabled: bool) -> bytes:
+    """Switch the expander (compander) of a Fairlight source on or off."""
+    data = bytearray(40)
+    data[0] = 1  # field mask: enabled
+    struct.pack_into(">H", data, 2, _index(index, 0x10000, "audio input"))
+    struct.pack_into(">q", data, 8, _source_ok(source))
+    data[16] = 1 if enabled else 0
+    return build_command("CIXP", bytes(data))
 
 
 def classic_audio(index: int, *, gain: int | None = None, balance: int | None = None) -> bytes:

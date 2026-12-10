@@ -105,8 +105,7 @@ CAMERA_VALUES: tuple[CameraValue, ...] = (
         0,
         CAMERA_FIXED16,
         (0,),
-        factor=PERCENT,
-        unit="%",
+        factor=PERCENT,  # 0 = near, 100 = far (infinity); the lens decides the distance
         icon="mdi:image-filter-center-focus",
     ),
     CameraValue(

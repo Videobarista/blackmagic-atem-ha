@@ -182,6 +182,7 @@ class FairlightSource:
     source: int
     supported_mix_options: int
     mix_option: int
+    source_type: int = 0
     max_delay: int = 0  # frames; 0 = this source has no delay
     delay: int = 0
     gain: int = 0  # input gain, dB * 100
@@ -713,15 +714,17 @@ def _fasp(state: AtemState, data: bytes) -> set[ChangeKey]:
     key = (index, source)
     if key not in state.fairlight_sources and len(state.fairlight_sources) >= MAX_AUDIO_SOURCES:
         return set()
-    # Layout checked on a Mini Extreme: max delay 16, delay 17, input gain 20,
-    # EQ on 29, balance 40, fader 44 (gains in dB * 100), mix options 48/49.
+    # Layout checked on a Mini Extreme: source type 16, max delay 17, delay 18
+    # (frames), input gain 20, EQ on 29, EQ gain 32, make-up 36, balance 40,
+    # fader 44 (gains in dB * 100), mix options 48/49.
     item = FairlightSource(
         index=index,
         source=source,
         supported_mix_options=data[48],
         mix_option=data[49],
-        max_delay=data[16],
-        delay=data[17],
+        source_type=data[16],
+        max_delay=data[17],
+        delay=data[18],
         gain=struct.unpack_from(">i", data, 20)[0],
         eq_enabled=data[29] == 1,
         eq_gain=struct.unpack_from(">i", data, 32)[0],
@@ -750,6 +753,16 @@ def _limiter(data: bytes) -> dict[str, int | bool]:
     threshold, attack, hold, release = struct.unpack_from(">iiii", data, 20)
     return {"enabled": data[16] == 1, "threshold": threshold, "attack": attack,
             "hold": hold, "release": release}  # fmt: skip
+
+
+def _expander(data: bytes) -> dict[str, int | bool]:
+    # AIXP: enabled 16, gate 17, threshold 20, range 24, ratio 26 (16 bit),
+    # attack 28, hold 32, release 36.
+    _need(data, 40, "AIXP")
+    threshold, level_range, ratio, attack, hold, release = struct.unpack_from(">ihhiii", data, 20)
+    return {"enabled": data[16] == 1, "gate": data[17] == 1, "threshold": threshold,
+            "range": level_range, "ratio": ratio, "attack": attack, "hold": hold,
+            "release": release}  # fmt: skip
 
 
 def _dynamics(
@@ -967,6 +980,7 @@ _HANDLERS: dict[str, Callable[[AtemState, bytes], set[ChangeKey]]] = {
     "FASD": _fasd,
     "AICP": _dynamics("compressor", _compressor),
     "AILP": _dynamics("limiter", _limiter),
+    "AIXP": _dynamics("expander", _expander),
     "TlSr": _tlsr,
     "AMTl": _amtl,
     "FMTl": _fmtl,

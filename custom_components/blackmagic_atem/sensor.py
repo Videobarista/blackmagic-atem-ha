@@ -85,7 +85,7 @@ class InputsOnAirSensor(AtemEntity, SensorEntity):
     _attr_icon = "mdi:television-classic"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "inputs_on_air", "Inputs on air")
+        super().__init__(hub, "inputs_on_air", "Input on air")
         self._listen = (("tally",), ("sources",))
 
     def _sources(self, bit: int) -> list[int]:
@@ -106,7 +106,7 @@ class InputsOnAirSensor(AtemEntity, SensorEntity):
     def native_value(self) -> str:
         """Sources on air, comma separated, or "none"."""
         on_air = self._sources(1)
-        return ",".join(self._short(s) for s in on_air)[:255] or "none"
+        return ", ".join(self._short(s) for s in on_air)[:255] or "none"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -114,7 +114,7 @@ class InputsOnAirSensor(AtemEntity, SensorEntity):
         preview = self._sources(2)
         return {
             "names": [self.hub.caps.label(s) for s in self._sources(1)],
-            "preview": ",".join(self._short(s) for s in preview) or "none",
+            "preview": ", ".join(self._short(s) for s in preview) or "none",
             "preview_names": [self.hub.caps.label(s) for s in preview],
         }
 

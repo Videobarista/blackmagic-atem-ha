@@ -13,6 +13,19 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Videobarista/blackmagic-atem-ha?sort=semver)](https://github.com/Videobarista/blackmagic-atem-ha/releases)
 
+## Installation
+
+[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-atem-ha&category=integration)
+
+1. Click the button, or in HACS: three dots → *Custom repositories* → this repository's URL, category **Integration**.
+2. Install **Blackmagic ATEM** and restart Home Assistant.
+3. Your switcher shows up under Settings → Devices & Services as discovered, or add it by hand with its IP address.
+4. Choose the **sections**, and whether to use **monitor only**; with Camera, choose the cameras. Change it any time under *Configure* or *Reconfigure*.
+
+<sub>Requires Home Assistant 2025.8 or newer, the switcher reachable on UDP port 9910, and one free client slot on the switcher (ATEMs accept a limited number of connections from panels, ATEM Software Control and this integration). Manual install: copy `custom_components/blackmagic_atem` to `config/custom_components/` and restart.</sub>
+
+## What it does
+
 **Run your ATEM from Home Assistant.** Switch program and preview, fire
 macros, go on air, start a recording, ride faders, set a compressor and shade
 cameras — from a dashboard, a phone, a wall tablet or an automation. The
@@ -21,7 +34,7 @@ switcher really does, also when someone works on the panel or in ATEM Software
 Control.
 
 - 🎛️ **Built like a technician thinks**: one entity per audio strip, one per camera, with everything else of it in attributes and actions — a big switcher stays tidy
-- 🔴 **Knows what is on air**: which inputs are on air (*2,5* during a mix), and per camera and audio strip whether it is live
+- 🔴 **Tally**: see which inputs are on air and on preview, per camera and per audio strip too
 - 👀 **Monitor only**, if you want: see everything the switcher does, without Home Assistant ever controlling it
 - ⚡ **Instant**: push updates, no polling; a 25 fps transition gives a handful of state changes, not hundreds
 - 🔍 **Finds your switchers** on the network and builds itself from what each model reports
@@ -32,10 +45,10 @@ Control.
 
 | Section | Entities |
 |---|---|
-| **Always** | connection, model, IP address, video mode, power supplies, mixer message, **inputs on air**; on streaming/recording models: on air and record switches with status, stream bitrate, cache and *streaming since*, recording time left |
+| **Always** | connection, model, IP address, video mode, power supplies, mixer message, **input on air**; on streaming/recording models: on air and record switches with status, stream bitrate, cache and *streaming since*, recording time left |
 | **Switching** <sub>(on by default)</sub> | program/preview per M/E, cut, auto, fade to black, transition style (with its rate), upstream and downstream keyers, aux outputs, multiview windows, macros |
 | **Media** <sub>(opt-in)</sub> | still or clip per media player |
-| **Audio** <sub>(opt-in)</sub> | per channel: a **strip** (fader, with pan, gain, EQ, compressor and limiter as attributes) and its **AFV** select (off, on, audio follow video) |
+| **Audio** <sub>(opt-in)</sub> | per channel: a **strip** (fader, with pan, gain, delay, EQ, expander, compressor and limiter as attributes) and its **AFV** select (off, on, audio follow video) |
 | **Camera** <sub>(opt-in, per camera)</sub> | per camera: one entity showing its tally (on air, preview, off air), with iris (f-stop), focus, zoom, gain, white balance, shutter, detail and full shading as attributes |
 
 Names start with their section (*Switching ME1 Program*, *Audio Mic 1*, *Camera 1*),
@@ -49,7 +62,7 @@ entity of its own is set with an [action](#actions).
 
 **Always**
 - **Connection** (binary sensor): off when the switcher is unreachable. **Model**, **Video mode**, **IP address** (with port and unique id; the unique id is also the device's serial number) and **Power supply** (one per input; two on dual-supply models).
-- **Inputs on air** (sensor): the sources on air from the switcher's own tally, for example `2` or `2,5` during a mix or with a keyer on air. External inputs by number, other sources (media players, colors) by short name. Attributes: `names`, `preview`, `preview_names`.
+- **Input on air** (sensor): the sources on air from the switcher's own tally, for example `2`, or `2, 5` during a mix or with a keyer on air. External inputs by number, other sources (media players, colors) by short name. Attributes: `names`, `preview`, `preview_names`.
 - **Mixer message** (sensor): see [Mixer messages](#mixer-messages). Shows *Ready* after start-up and after reconnecting.
 - **On air (streaming)** (switch) with the stream settings stored in the switcher; **Streaming** (idle, connecting, streaming, stopping); **Stream bitrate** (Mbit/s) and **Stream cache used** (%) while streaming; **Streaming since** (timestamp, shown as the running duration).
 - **Record** (switch); **Recording** (idle, recording, stopping, with disk status and disks as attributes); **Recording time left** (minutes).
@@ -65,12 +78,13 @@ entity of its own is set with an [action](#actions).
 **Media**: **Media player *n*** (select): the still or clip it holds.
 
 **Audio**, per channel (dual mono gets L and R)
-- **Audio *input*** (number, the strip): the fader in dB. Attributes: `on_air` (mixed into the program audio, from the switcher's audio tally), `pan` (−100 % left … +100 % right); Fairlight also `gain`, `eq`, `eq_gain`, `makeup_gain`, `compressor` with `compressor_threshold`, `_ratio`, `_attack`, `_hold`, `_release`, and `limiter` with `limiter_threshold`, `_attack`, `_hold`, `_release`.
+- **Audio *input*** (number, the strip): the fader in dB. Attributes: `on_air` (mixed into the program audio, from the switcher's audio tally), `pan` (−100 % left … +100 % right); Fairlight also `gain`, `delay` and `max_delay` (frames, only on inputs with a delay, such as the microphone inputs of ATEM Mini models), `eq`, `eq_gain`, `makeup_gain`, `expander`, `compressor` with `compressor_threshold`, `_ratio`, `_attack`, `_hold`, `_release`, and `limiter` with `limiter_threshold`, `_attack`, `_hold`, `_release`.
 - **Audio *input* AFV** (select): off, on or AFV; inputs that cannot follow video only offer off and on.
-- The classic audio mixer has no gain, EQ or dynamics. Audio meters and input delay are not available.
+- Strip and AFV names follow a rename in ATEM Software Control right away.
+- The classic audio mixer has no gain, delay, EQ or dynamics. Audio meters are not available, and neither is +48 V phantom power yet (not on the tested switchers).
 
 **Camera** — the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models); camera *n* is the camera on input *n*. That link is one-way, so you choose the cameras yourself. The switcher echoes every value, so the entities follow panels and ATEM Software Control too; a value nobody set since start-up shows as unknown.
-- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` and `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. Shading the switcher has not sent yet shows its neutral value (lift 0, gain 1.0, contrast and saturation 100 %).
+- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` (0 near … 100 far; the lens does not report a distance), `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. Shading the switcher has not sent yet shows its neutral value (lift 0, gain 1.0, contrast and saturation 100 %).
 
 Detail attributes are kept out of the recorder; the states (fader, tally) and `on_air` are recorded.
 
@@ -86,9 +100,9 @@ appear in the list, next to Home Assistant's own.
 
 | Tile entity | Features to add |
 |---|---|
-| Audio strip (*Audio Mic 1*) | **Numeric input** (the fader, Home Assistant's own), **ATEM pan**, and for Fairlight **ATEM gain**, **ATEM EQ / dynamics**, **ATEM compressor**, **ATEM limiter** |
+| Audio strip (*Audio Mic 1*) | **Numeric input** (the fader, Home Assistant's own), **ATEM pan**, and for Fairlight **ATEM gain**, **ATEM EQ / dynamics** (EQ, expander, compressor and limiter on/off), **ATEM compressor** (on/off, pick threshold, ratio, attack, hold, release or make-up and set it), **ATEM limiter** (on/off, pick threshold, attack, hold or release), **ATEM delay** (inputs with a delay) |
 | Audio strip AFV (*Audio Mic 1 AFV*) | **Select options** (Home Assistant's own) |
-| Camera (*Camera 1*) | **ATEM iris** (third stops and auto iris), **ATEM focus** (with auto focus), **ATEM white balance** (with auto white balance), **ATEM gain / shutter**, **ATEM shading** (pick lift, gamma, gain, offset, contrast, saturation, hue … and set it) |
+| Camera (*Camera 1*) | **ATEM iris** (third stops and auto iris), **ATEM focus** (with auto focus), **ATEM white balance** (with auto white balance), **ATEM camera gain**, **ATEM shutter**, **ATEM shading** (pick lift, gamma, gain, offset, contrast, saturation, hue … and set it) |
 
 To also *show* values in the tile, use the tile's **State content** setting: it
 lists every attribute of the entity to pick from. Useful ones: `on_air` and
@@ -122,14 +136,15 @@ state_content:
 features:
   - type: custom:atem-iris
   - type: custom:atem-white-balance
-  - type: custom:atem-gain-shutter
+  - type: custom:atem-camera-gain
+  - type: custom:atem-shutter
   - type: custom:atem-shading
 ```
 
 ```yaml
 # What is on air, at a glance
 type: tile
-entity: sensor.studio_atem_inputs_on_air
+entity: sensor.studio_atem_input_on_air
 ```
 
 <sub>The tile features come with the integration (no separate install) and are loaded on every dashboard. After an update, reload the browser once if a feature does not appear.</sub>
@@ -138,8 +153,9 @@ entity: sensor.studio_atem_inputs_on_air
 
 | Action | Target | Sets |
 |---|---|---|
-| `blackmagic_atem.set_audio` | audio strip | fader, pan, gain, EQ on/off, EQ gain, make-up gain |
+| `blackmagic_atem.set_audio` | audio strip | fader, pan, gain, delay, EQ on/off, EQ gain, make-up gain |
 | `blackmagic_atem.set_compressor` | audio strip (Fairlight) | on/off, threshold, ratio, attack, hold, release |
+| `blackmagic_atem.set_expander` | audio strip (Fairlight) | on/off |
 | `blackmagic_atem.set_limiter` | audio strip (Fairlight) | on/off, threshold, attack, hold, release |
 | `blackmagic_atem.set_camera` | camera | iris (f-number), focus, zoom, gain, white balance, tint, shutter, detail, all shading values |
 | `blackmagic_atem.camera_action` | camera | auto focus, auto iris, auto white balance, reset shading |
@@ -173,18 +189,7 @@ operator who works on the panel.
 | ATEM Mini Extreme | 2.32 (firmware 10.3) | 1 M/E, Fairlight audio |
 | ATEM 2 M/E Production Studio 4K | 2.30 | 2 M/E, classic audio, dual power supply |
 
-<sub>Other ATEMs with protocol 2.28 or newer should work, since everything is built from what the switcher reports. Older models are untested (their dropdowns fall back to a list by source type). Camera control was tested without cameras connected (the switchers accept and echo every value); the stream bitrate and recording to a disk were not tested on hardware yet.</sub>
-
-## Installation
-
-[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-atem-ha&category=integration)
-
-1. Click the button, or in HACS: three dots → *Custom repositories* → this repository's URL, category **Integration**.
-2. Install **Blackmagic ATEM** and restart Home Assistant.
-3. Your switcher shows up under Settings → Devices & Services as discovered, or add it by hand with its IP address.
-4. Choose the **sections**, and whether to use **monitor only**; with Camera, choose the cameras. Change it any time under *Configure* or *Reconfigure*.
-
-<sub>Requires Home Assistant 2025.8 or newer, the switcher reachable on UDP port 9910, and one free client slot on the switcher (ATEMs accept a limited number of connections from panels, ATEM Software Control and this integration). Manual install: copy `custom_components/blackmagic_atem` to `config/custom_components/` and restart.</sub>
+<sub>Other ATEMs with protocol 2.28 or newer should work, since everything is built from what the switcher reports. Older models are untested (their dropdowns fall back to a list by source type). Camera control was tested without cameras connected (the switchers accept and echo every value); the stream bitrate and recording to a disk were not tested on hardware yet. The tested switchers have no +48 V inputs.</sub>
 
 ## Keeping the database small
 
@@ -243,7 +248,7 @@ cards:
       - select.atem_mini_extreme_switching_me1_program
       - select.atem_mini_extreme_switching_me1_preview
       - select.atem_mini_extreme_switching_me1_transition_style
-      - sensor.atem_mini_extreme_inputs_on_air
+      - sensor.atem_mini_extreme_input_on_air
       - switch.atem_mini_extreme_switching_me1_fade_to_black
   - type: horizontal-stack
     cards:
@@ -264,6 +269,7 @@ cards:
 - **Push, not polling.** The switcher sends its full state on connect and every change afterwards; changes are bundled for 50 ms and an entity is only written when what it shows changed. Per-frame timecode is ignored.
 - **Switched off is normal.** Entities become unavailable and the integration reconnects in the background (2 s up to 60 s). Also when the switcher is off while Home Assistant starts: the entities come from the capabilities stored at the last connection.
 - **Leaving cleanly.** The protocol has no goodbye; the switcher frees the slot about 5 s after the last acknowledgement.
+- **Settings live in the switcher.** Home Assistant only sends what you change and never sets anything on connect. An ATEM forgets changes (AFV, levels, camera settings) when it is switched off, unless you save its startup state in ATEM Software Control (*File → Save Startup State*).
 - **Layout changes.** Renamed sources and new macros are picked up live; a different layout (more M/Es, keyers, outputs) reloads the entry by itself.
 - **New address.** Discovery follows a switcher to a new IP address, after the new address confirms the switcher's unique id.
 - **Removal.** Delete the entry under Devices & Services, then remove the integration in HACS. The small capabilities file in `.storage` goes with the entry.

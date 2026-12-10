@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AtemConfigEntry
 from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, TRANSITION_STYLES, commands
 from .const import DOMAIN, SECTION_AUDIO, SECTION_MEDIA, SECTION_SWITCHING
-from .entity import AtemEntity, number, rate_duration
+from .entity import AtemEntity, channel_label, number, rate_duration, section_name
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -174,14 +174,22 @@ class AudioMixSelect(AtemEntity, SelectEntity):
 
     def __init__(self, hub: AtemHub, channel: dict[str, Any]) -> None:
         super().__init__(hub, channel["key"], f"Audio {channel['label']} AFV")
+        self._channel_key = channel["key"]
         self._kind = channel["kind"]
         self._index = channel["index"]
         self._source = channel["source"]
         self._attr_options = list(channel["options"])
+        names = (("sources",), ("audio_inputs",))
         if self._kind == "classic":
-            self._listen = (("audio", self._index),)
+            self._listen = (("audio", self._index), *names)
         else:
-            self._listen = (("audio", self._index, self._source),)
+            self._listen = (("audio", self._index, self._source), *names)
+
+    @property
+    def name(self) -> str:
+        """'Audio <input name> AFV', following renames on the switcher."""
+        label = channel_label(self.hub, self._channel_key)
+        return section_name(SECTION_AUDIO, f"Audio {label} AFV")
 
     @property
     def current_option(self) -> str | None:

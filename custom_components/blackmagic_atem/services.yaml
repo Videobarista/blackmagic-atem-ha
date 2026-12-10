@@ -28,7 +28,15 @@ set_audio:
           step: 0.1
           mode: box
           unit_of_measurement: dB
-    eq: &id001
+    delay:
+      selector:
+        number:
+          min: 0
+          max: 8
+          step: 1
+          mode: box
+          unit_of_measurement: frames
+    eq:
       selector:
         boolean: {}
     eq_gain:
@@ -53,7 +61,9 @@ set_compressor:
     - integration: blackmagic_atem
       domain: number
   fields:
-    enabled: *id001
+    enabled:
+      selector:
+        boolean: {}
     threshold:
       selector:
         number:
@@ -93,13 +103,25 @@ set_compressor:
           step: 1
           mode: box
           unit_of_measurement: ms
+set_expander:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: number
+  fields:
+    enabled:
+      required: true
+      selector:
+        boolean: {}
 set_limiter:
   target:
     entity:
     - integration: blackmagic_atem
       domain: number
   fields:
-    enabled: *id001
+    enabled:
+      selector:
+        boolean: {}
     threshold:
       selector:
         number:
@@ -152,7 +174,6 @@ set_camera:
           max: 100.0
           step: 1.0
           mode: box
-          unit_of_measurement: '%'
     zoom:
       selector:
         number:

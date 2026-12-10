@@ -2,8 +2,8 @@
  * Blackmagic ATEM tile features.
  *
  * Controls for the integration's audio strips and cameras, to add to a tile
- * card: pan, gain, dynamics, compressor and limiter for a strip; iris, focus,
- * white balance, exposure and shading for a camera. Each feature reads the
+ * card: pan, gain, delay, EQ/dynamics, compressor and limiter for a strip;
+ * iris, focus, white balance, gain, shutter and shading for a camera. Each feature reads the
  * entity's attributes and calls the integration's actions. Served by the
  * integration itself; no external code is loaded.
  */
@@ -18,20 +18,21 @@ const STYLES = `
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     height: var(--feature-height, 42px);
+    min-width: 0;
   }
   button {
     flex: 0 0 auto;
     height: 100%;
-    min-width: 42px;
-    padding: 0 10px;
+    min-width: 34px;
+    padding: 0 7px;
     border: none;
     border-radius: var(--feature-border-radius, 12px);
     background: var(--atem-bg);
     color: var(--primary-text-color);
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
   }
@@ -45,34 +46,37 @@ const STYLES = `
   }
   .name {
     flex: 0 0 auto;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--secondary-text-color);
   }
   .value {
     flex: 0 0 auto;
-    min-width: 56px;
+    min-width: 42px;
     text-align: center;
-    font-size: 13px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .grow { flex: 1 1 auto; }
   input[type="range"] {
     flex: 1 1 auto;
-    min-width: 40px;
+    width: 0;
+    min-width: 30px;
     margin: 0;
     accent-color: var(--primary-color);
   }
   select {
     flex: 0 1 auto;
     height: 100%;
-    max-width: 120px;
-    padding: 0 6px;
+    min-width: 0;
+    max-width: 92px;
+    padding: 0 4px;
     border: none;
     border-radius: var(--feature-border-radius, 12px);
     background: var(--atem-bg);
     color: var(--primary-text-color);
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
   }
 `;
 
@@ -83,6 +87,7 @@ const KINDS = {
   fairlight: (state, id) => KINDS.strip(state, id) && "eq" in state.attributes,
   compressor: (state, id) => KINDS.strip(state, id) && "compressor" in state.attributes,
   limiter: (state, id) => KINDS.strip(state, id) && "limiter" in state.attributes,
+  delay: (state, id) => KINDS.strip(state, id) && "max_delay" in state.attributes,
   camera: (state, id) =>
     id.startsWith("sensor.") && "white_balance" in state.attributes && "lift_y" in state.attributes,
 };
@@ -119,7 +124,6 @@ const fStep = (value, direction) => {
 };
 
 const SHUTTERS = [24, 25, 30, 50, 60, 75, 90, 100, 120, 150, 180, 250, 360, 500, 725, 1000, 1450, 2000];
-const RATIOS = [1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 20];
 
 // -- base element -----------------------------------------------------------
 
@@ -292,15 +296,19 @@ class DynamicsFeature extends AtemFeature {
 
   build() {
     this.eq = this.button("EQ", () => this.call("set_audio", { eq: !this.attributes.eq }), "EQ on/off");
+    this.exp = this.button("EXP", () =>
+      this.call("set_expander", { enabled: !this.attributes.expander }), "Expander on/off");
     this.comp = this.button("COMP", () =>
       this.call("set_compressor", { enabled: !this.attributes.compressor }), "Compressor on/off");
     this.lim = this.button("LIM", () =>
       this.call("set_limiter", { enabled: !this.attributes.limiter }), "Limiter on/off");
-    for (const button of [this.eq, this.comp, this.lim]) button.classList.add("grow");
+    for (const button of [this.eq, this.exp, this.comp, this.lim]) button.classList.add("grow");
   }
 
   refresh(a) {
     this.eq.classList.toggle("on", !!a.eq);
+    this.exp.classList.toggle("on", !!a.expander);
+    this.exp.hidden = !("expander" in a);
     this.comp.classList.toggle("on", !!a.compressor);
     this.lim.classList.toggle("on", !!a.limiter);
     this.comp.hidden = !("compressor" in a);
@@ -308,47 +316,127 @@ class DynamicsFeature extends AtemFeature {
   }
 }
 
-class CompressorFeature extends AtemFeature {
-  static featureType = "atem-compressor";
+// A row with one slider for several settings: pick the setting in a list.
+class ParamFeature extends AtemFeature {
+  // [key, label, min, max, step, unit, action, field]
+  static params = [];
 
   build() {
+    this.params = this.constructor.params;
+    this.key = this.params[0][0];
+    this.buildStart();
+    this.picker = this.select(this.params.map(([key, label]) => [key, label]), (key) => {
+      this.key = key;
+      this._touched = 0;
+      this.configureSlider();
+      this.refresh(this.attributes);
+    });
+    this.input = this.slider(0, 1, 0.01, (v) => this.send(v), (v) => (this.value.textContent = this.format(v)));
+    this.value = this.text("value");
+    this.buildEnd();
+    this.configureSlider();
+  }
+
+  buildStart() {}
+
+  buildEnd() {}
+
+  get spec() {
+    return this.params.find(([key]) => key === this.key);
+  }
+
+  configureSlider() {
+    const [, , min, max, step] = this.spec;
+    this.input.min = min;
+    this.input.max = max;
+    this.input.step = step;
+  }
+
+  send(value) {
+    const [, , , , , , action, field] = this.spec;
+    this.call(action, { [field]: value });
+  }
+
+  format(value) {
+    if (value === null || value === undefined) return "–";
+    const [, , , , step, unit] = this.spec;
+    const decimals = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+    const number = Number(value).toFixed(decimals);
+    if (unit === ":1" || unit === "°" || unit === "%") return `${number}${unit}`;
+    return unit ? `${number} ${unit}` : number;
+  }
+
+  refreshParam(a) {
+    this.setSlider(this.input, a[this.key]);
+    if (!this.busy) this.value.textContent = this.format(a[this.key]);
+  }
+
+  refresh(a) {
+    this.refreshParam(a);
+  }
+}
+
+class CompressorFeature extends ParamFeature {
+  static featureType = "atem-compressor";
+  static params = [
+    ["compressor_threshold", "Threshold", -50, 0, 0.5, "dB", "set_compressor", "threshold"],
+    ["compressor_ratio", "Ratio", 1.2, 20, 0.1, ":1", "set_compressor", "ratio"],
+    ["compressor_attack", "Attack", 0.7, 100, 0.1, "ms", "set_compressor", "attack"],
+    ["compressor_hold", "Hold", 0, 4000, 10, "ms", "set_compressor", "hold"],
+    ["compressor_release", "Release", 50, 4000, 10, "ms", "set_compressor", "release"],
+    ["makeup_gain", "Make-up", 0, 20, 0.5, "dB", "set_audio", "makeup_gain"],
+  ];
+
+  buildStart() {
     this.toggle = this.button("COMP", () =>
       this.call("set_compressor", { enabled: !this.attributes.compressor }), "Compressor on/off");
-    this.input = this.slider(-50, 0, 0.5, (v) => this.call("set_compressor", { threshold: v }),
-      (v) => (this.value.textContent = db(v)));
-    this.value = this.text("value");
-    this.ratio = this.select(RATIOS.map((r) => [r, `${r}:1`]),
-      (v) => this.call("set_compressor", { ratio: Number(v) }));
-    this.ratio.title = "Ratio";
   }
 
   refresh(a) {
     this.toggle.classList.toggle("on", !!a.compressor);
-    this.setSlider(this.input, a.compressor_threshold);
-    if (!this.busy) this.value.textContent = db(a.compressor_threshold);
-    if (!this.busy && a.compressor_ratio) {
-      const nearest = RATIOS.reduce((x, y) =>
-        (Math.abs(y - a.compressor_ratio) < Math.abs(x - a.compressor_ratio) ? y : x));
-      this.ratio.value = String(nearest);
-    }
+    this.refreshParam(a);
   }
 }
 
-class LimiterFeature extends AtemFeature {
+class LimiterFeature extends ParamFeature {
   static featureType = "atem-limiter";
+  static params = [
+    ["limiter_threshold", "Threshold", -30, 0, 0.5, "dB", "set_limiter", "threshold"],
+    ["limiter_attack", "Attack", 0.7, 30, 0.1, "ms", "set_limiter", "attack"],
+    ["limiter_hold", "Hold", 0, 4000, 10, "ms", "set_limiter", "hold"],
+    ["limiter_release", "Release", 50, 4000, 10, "ms", "set_limiter", "release"],
+  ];
 
-  build() {
+  buildStart() {
     this.toggle = this.button("LIM", () =>
       this.call("set_limiter", { enabled: !this.attributes.limiter }), "Limiter on/off");
-    this.input = this.slider(-30, 0, 0.5, (v) => this.call("set_limiter", { threshold: v }),
-      (v) => (this.value.textContent = db(v)));
-    this.value = this.text("value");
   }
 
   refresh(a) {
     this.toggle.classList.toggle("on", !!a.limiter);
-    this.setSlider(this.input, a.limiter_threshold);
-    if (!this.busy) this.value.textContent = db(a.limiter_threshold);
+    this.refreshParam(a);
+  }
+}
+
+class DelayFeature extends AtemFeature {
+  static featureType = "atem-delay";
+
+  build() {
+    this.text("name", "Delay");
+    this.button("−", () => this.step(-1), "One frame less");
+    this.value = this.text("value grow");
+    this.button("+", () => this.step(1), "One frame more");
+  }
+
+  step(direction) {
+    const a = this.attributes;
+    const next = Math.min(a.max_delay || 0, Math.max(0, (a.delay || 0) + direction));
+    this.value.textContent = `${next} fr`;
+    this.call("set_audio", { delay: next });
+  }
+
+  refresh(a) {
+    if (!this.busy) this.value.textContent = a.delay === null || a.delay === undefined ? "– fr" : `${a.delay} fr`;
   }
 }
 
@@ -382,13 +470,14 @@ class FocusFeature extends AtemFeature {
   build() {
     this.button("AF", () => this.call("camera_action", { action: "auto_focus" }), "Auto focus");
     this.input = this.slider(0, 100, 1, (v) => this.call("set_camera", { focus: v }),
-      (v) => (this.value.textContent = `${v} %`));
+      (v) => (this.value.textContent = `${v}`));
+    this.input.title = "0 = near, 100 = far";
     this.value = this.text("value");
   }
 
   refresh(a) {
     this.setSlider(this.input, a.focus);
-    if (!this.busy) this.value.textContent = a.focus === null || a.focus === undefined ? "–" : `${a.focus} %`;
+    if (!this.busy) this.value.textContent = a.focus === null || a.focus === undefined ? "–" : `${a.focus}`;
   }
 }
 
@@ -414,37 +503,48 @@ class WhiteBalanceFeature extends AtemFeature {
   }
 }
 
-class ExposureFeature extends AtemFeature {
-  static featureType = "atem-gain-shutter";
+class CameraGainFeature extends AtemFeature {
+  static featureType = "atem-camera-gain";
 
   build() {
-    this.button("−", () => this.gain(-2), "Gain 2 dB lower");
-    this.gainValue = this.text("value grow");
-    this.button("+", () => this.gain(2), "Gain 2 dB higher");
-    this.button("−", () => this.shutter(-1), "Longer shutter");
-    this.shutterValue = this.text("value grow");
-    this.button("+", () => this.shutter(1), "Shorter shutter");
+    this.text("name", "Gain");
+    this.button("−", () => this.step(-2), "2 dB lower");
+    this.value = this.text("value grow");
+    this.button("+", () => this.step(2), "2 dB higher");
   }
 
-  gain(delta) {
+  step(delta) {
     const next = Math.min(36, Math.max(-12, (this.attributes.gain ?? 0) + delta));
-    this.gainValue.textContent = `${next} dB`;
+    this.value.textContent = `${next} dB`;
     this.call("set_camera", { gain: next });
   }
 
-  shutter(direction) {
+  refresh(a) {
+    if (!this.busy) this.value.textContent = a.gain === null || a.gain === undefined ? "– dB" : `${a.gain} dB`;
+  }
+}
+
+class ShutterFeature extends AtemFeature {
+  static featureType = "atem-shutter";
+
+  build() {
+    this.text("name", "Shutter");
+    this.button("−", () => this.step(-1), "Longer shutter");
+    this.value = this.text("value grow");
+    this.button("+", () => this.step(1), "Shorter shutter");
+  }
+
+  step(direction) {
     const current = this.attributes.shutter || 50;
     const index = SHUTTERS.reduce((best, s, i) =>
       (Math.abs(s - current) < Math.abs(SHUTTERS[best] - current) ? i : best), 0);
     const next = SHUTTERS[Math.min(SHUTTERS.length - 1, Math.max(0, index + direction))];
-    this.shutterValue.textContent = `1/${next}`;
+    this.value.textContent = `1/${next}`;
     this.call("set_camera", { shutter: next });
   }
 
   refresh(a) {
-    if (this.busy) return;
-    this.gainValue.textContent = a.gain === null || a.gain === undefined ? "– dB" : `${a.gain} dB`;
-    this.shutterValue.textContent = a.shutter ? `1/${a.shutter}` : "1/–";
+    if (!this.busy) this.value.textContent = a.shutter ? `1/${a.shutter}` : "1/–";
   }
 }
 
@@ -460,45 +560,14 @@ const SHADING = [
   ["pivot", "Pivot", 0, 100, 1],
 ];
 
-class ShadingFeature extends AtemFeature {
+class ShadingFeature extends ParamFeature {
   static featureType = "atem-shading";
+  static params = SHADING.map(([key, label, min, max, step]) => [
+    key, label, min, max, step, key === "hue" ? "°" : step >= 1 ? "%" : "", "set_camera", key,
+  ]);
 
-  build() {
-    this.key = "lift_y";
-    this.picker = this.select(SHADING.map(([key, label]) => [key, label]), (key) => {
-      this.key = key;
-      this._touched = 0;
-      this.configureSlider();
-      this.refresh(this.attributes);
-    });
-    this.input = this.slider(-1, 1, 0.01, (v) => this.call("set_camera", { [this.key]: v }),
-      (v) => (this.value.textContent = this.format(v)));
-    this.value = this.text("value");
+  buildEnd() {
     this.button("↺", () => this.call("camera_action", { action: "reset_shading" }), "Reset shading");
-    this.configureSlider();
-  }
-
-  get spec() {
-    return SHADING.find(([key]) => key === this.key);
-  }
-
-  configureSlider() {
-    const [, , min, max, step] = this.spec;
-    this.input.min = min;
-    this.input.max = max;
-    this.input.step = step;
-  }
-
-  format(value) {
-    if (value === null || value === undefined) return "–";
-    const [, , , , step] = this.spec;
-    if (step >= 1) return this.key === "hue" ? `${Math.round(value)}°` : `${Math.round(value)} %`;
-    return Number(value).toFixed(2);
-  }
-
-  refresh(a) {
-    this.setSlider(this.input, a[this.key]);
-    if (!this.busy) this.value.textContent = this.format(a[this.key]);
   }
 }
 
@@ -510,10 +579,12 @@ const FEATURES = [
   [DynamicsFeature, "ATEM EQ / dynamics", "fairlight"],
   [CompressorFeature, "ATEM compressor", "compressor"],
   [LimiterFeature, "ATEM limiter", "limiter"],
+  [DelayFeature, "ATEM delay", "delay"],
   [IrisFeature, "ATEM iris", "camera"],
   [FocusFeature, "ATEM focus", "camera"],
   [WhiteBalanceFeature, "ATEM white balance", "camera"],
-  [ExposureFeature, "ATEM gain / shutter", "camera"],
+  [CameraGainFeature, "ATEM camera gain", "camera"],
+  [ShutterFeature, "ATEM shutter", "camera"],
   [ShadingFeature, "ATEM shading", "camera"],
 ];
 

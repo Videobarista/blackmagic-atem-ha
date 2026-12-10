@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AtemConfigEntry
 from .atem import commands
 from .const import DOMAIN, SECTION_AUDIO
-from .entity import DETAIL_ATTRIBUTES, AtemEntity
+from .entity import DETAIL_ATTRIBUTES, AtemEntity, channel_label, section_name
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -71,10 +71,8 @@ def _hundredths(raw: int | None) -> float | None:
 
 
 class AudioStrip(AtemEntity, NumberEntity):
-    """An audio channel strip: the value is its fader; pan, gain, EQ and dynamics are attributes.
-
-    Input delay is not offered: the switcher did not accept it in live tests.
-    """
+    """An audio channel strip: the value is its fader; pan, gain, delay, EQ and dynamics are
+    attributes. The name follows a rename of the input in ATEM Software Control."""
 
     _section = SECTION_AUDIO
     _unrecorded_attributes = DETAIL_ATTRIBUTES
@@ -87,16 +85,24 @@ class AudioStrip(AtemEntity, NumberEntity):
     def __init__(self, hub: AtemHub, channel: dict[str, Any]) -> None:
         # Key of version 1.0's fader entity, so existing installations keep it.
         super().__init__(hub, f"{channel['key']}_fader", f"Audio {channel['label']}")
+        self._channel_key = channel["key"]
         self._kind = channel["kind"]
         self._index = channel["index"]
         self._source = channel["source"]
+        self._max_delay = channel.get("max_delay") or 0
+        names = (("sources",), ("audio_inputs",))
         if self._kind == "classic":
             self._attr_native_min_value, self._attr_native_max_value = _CLASSIC_FLOOR_DB, 6.0
-            self._listen = (("audio", self._index), ("audio_tally",))
+            self._listen = (("audio", self._index), ("audio_tally",), *names)
         else:
             self._attr_native_min_value, self._attr_native_max_value = -100.0, 10.0
-            self._listen = (("audio", self._index, self._source), ("audio_tally",))
+            self._listen = (("audio", self._index, self._source), ("audio_tally",), *names)
         hub.anchors[self.unique_id] = self
+
+    @property
+    def name(self) -> str:
+        """'Audio <input name>', following renames on the switcher."""
+        return section_name(SECTION_AUDIO, f"Audio {channel_label(self.hub, self._channel_key)}")
 
     @property
     def native_value(self) -> float | None:
@@ -135,6 +141,11 @@ class AudioStrip(AtemEntity, NumberEntity):
                 "eq_gain": source.eq_gain / 100,
                 "makeup_gain": source.makeup_gain / 100,
             }
+            if source.max_delay:
+                attributes |= {"delay": source.delay, "max_delay": source.max_delay}
+        expander = dynamics.get("expander", {})
+        if expander:
+            attributes["expander"] = expander["enabled"]
         if compressor:
             attributes |= {
                 "compressor": compressor["enabled"],
@@ -164,14 +175,15 @@ class AudioStrip(AtemEntity, NumberEntity):
         fader: float | None = None,
         pan: float | None = None,
         gain: float | None = None,
+        delay: int | None = None,
         eq: bool | None = None,
         eq_gain: float | None = None,
         makeup_gain: float | None = None,
     ) -> None:
         """Action set_audio: only the given values change."""
         if self._kind == "classic":
-            if any(v is not None for v in (gain, eq, eq_gain, makeup_gain)):
-                raise _not_supported("gain, EQ and make-up on the classic audio mixer")
+            if any(v is not None for v in (gain, delay, eq, eq_gain, makeup_gain)):
+                raise _not_supported("gain, delay, EQ and make-up on the classic audio mixer")
             await self.hub.async_send(
                 commands.classic_audio(
                     self._index,
@@ -180,6 +192,16 @@ class AudioStrip(AtemEntity, NumberEntity):
                 )
             )
             return
+
+        if delay is not None:
+            source = self.hub.client.state.fairlight_sources.get((self._index, self._source))
+            max_delay = source.max_delay if source is not None else self._max_delay
+            if delay > max_delay:
+                raise _not_supported(
+                    f"a delay above {max_delay} frames on this input"
+                    if max_delay
+                    else "a delay on this input"
+                )
 
         def raw(value: float | None) -> int | None:
             return None if value is None else round(value * 100)
@@ -192,6 +214,7 @@ class AudioStrip(AtemEntity, NumberEntity):
                 gain=raw(gain),
                 balance=raw(pan),
                 eq=eq,
+                delay=delay,
                 eq_gain=raw(eq_gain),
                 makeup_gain=raw(makeup_gain),
             )
@@ -230,6 +253,13 @@ class AudioStrip(AtemEntity, NumberEntity):
                     if value is not None
                 },
             )
+        )
+
+    async def async_set_expander(self, *, enabled: bool) -> None:
+        """Action set_expander: the expander (compander) on or off."""
+        self._fairlight_only()
+        await self.hub.async_send(
+            commands.fairlight_expander(self._index, self._source, enabled=enabled)
         )
 
     async def async_set_limiter(

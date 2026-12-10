@@ -818,8 +818,21 @@ async def test_audio_strip_fairlight(hass: HomeAssistant) -> None:
     assert client.sent[-1] == commands.fairlight_source(
         1, -256, balance=-4000, gain=350, eq=False, eq_gain=-300, makeup_gain=600
     )
-    with pytest.raises(Exception):  # noqa: B017 - delay is not an option
+    assert left["expander"] is False
+    await call(hass, "set_expander", strip, enabled=True)
+    assert client.sent[-1] == commands.fairlight_expander(1, -256, enabled=True)
+    # Delay: only on the microphone inputs, up to their maximum.
+    mic = entity_id(hass, "number", "audio_1301_65280_fader")
+    attributes = hass.states.get(mic).attributes
+    assert (attributes["delay"], attributes["max_delay"]) == (0, 8)
+    await call(hass, "set_audio", mic, delay=4)
+    assert client.sent[-1] == commands.fairlight_source(1301, -65280, delay=4)
+    sent = len(client.sent)
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "set_audio", mic, delay=9)
+    with pytest.raises(HomeAssistantError):
         await call(hass, "set_audio", strip, delay=1)
+    assert len(client.sent) == sent
     await call(hass, "set_compressor", strip, enabled=True, threshold=-20, ratio=4, attack=5)
     assert client.sent[-1] == commands.fairlight_compressor(
         1, -256, enabled=True, threshold=-2000, ratio=400, attack=500
@@ -830,6 +843,13 @@ async def test_audio_strip_fairlight(hass: HomeAssistant) -> None:
     client.push("FMTl", struct.pack(">H", 1) + bytes(6) + struct.pack(">qHB", -65280, 2, 1))
     await flush(hass)
     assert hass.states.get(entity_id(hass, "number", "audio_2_65280_fader")).attributes["on_air"]
+    # A rename in ATEM Software Control renames the strip and its AFV select.
+    afv = entity_id(hass, "select", "audio_1_255")
+    assert hass.states.get(afv).name == "ATEM Audio Input 1 R AFV"
+    client.push("InPr", struct.pack(">H", 1) + b"Presenter".ljust(20, b"\0") + b"PRES")
+    await flush(hass)
+    assert hass.states.get(right).name == "ATEM Audio Presenter R"
+    assert hass.states.get(afv).name == "ATEM Audio Presenter R AFV"
 
 
 async def test_audio_strip_classic(hass: HomeAssistant) -> None:
@@ -869,7 +889,7 @@ def camera_entry(cameras: list[str], **options: Any) -> MockConfigEntry:
 
 
 async def test_inputs_on_air(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
-    """Sources on air from the switcher's tally, "2,5" during a mix."""
+    """Sources on air from the switcher's tally, "2, 5" during a mix."""
     client = await setup(hass, mock_config_entry)
     sensor = entity_id(hass, "sensor", "inputs_on_air")
     assert hass.states.get(sensor).state == "1"
@@ -877,7 +897,8 @@ async def test_inputs_on_air(hass: HomeAssistant, mock_config_entry: MockConfigE
     client.push("TlSr", struct.pack(">H", 3) + bytes([0, 2, 1, 0, 5, 3, 0x0B, 0xC2, 1]))
     await flush(hass)
     state = hass.states.get(sensor)
-    assert state.state.startswith("2,5,")
+    assert state.state.startswith("2, 5, ")
+    assert state.name.endswith("Input on air")
     assert state.attributes["names"][:2] == ["Input 2", "Input 5"]
     assert state.attributes["preview"] == "5"
     client.push("TlSr", struct.pack(">H", 1) + bytes([0, 0, 1]))

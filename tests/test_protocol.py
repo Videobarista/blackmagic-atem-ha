@@ -488,7 +488,13 @@ def test_audio_controls_from_captures() -> None:
     )
     right = state.fairlight_sources[(1, -255)]
     assert (right.fader, right.gain, right.balance) == (-480, 66, -1150)
-    assert state.fairlight_sources[(2, -65280)].max_delay == 1
+    # Delay: only the microphone inputs (1301, 1302) have it, up to 8 frames.
+    assert state.fairlight_sources[(2, -65280)].max_delay == 0
+    mic = state.fairlight_sources[(1301, -65280)]
+    assert (mic.source_type, mic.max_delay, mic.delay) == (1, 8, 0)
+    expander = state.fairlight_dynamics[(1, -256)]["expander"]
+    assert (expander["enabled"], expander["threshold"], expander["range"]) == (False, -4500, 1800)
+    assert (expander["ratio"], expander["attack"], expander["release"]) == (110, 140, 9300)
     dynamics = state.fairlight_dynamics[(1, -256)]
     assert dynamics["compressor"] == {
         "enabled": True,
@@ -518,6 +524,19 @@ def test_audio_controls_from_captures() -> None:
 
 def test_audio_commands() -> None:
     """Bytes as the Mini Extreme and the 2 M/E Production Studio 4K accepted them."""
+    delay = bytearray(48)
+    struct.pack_into(">HH", delay, 0, 0x01, 1301)
+    struct.pack_into(">q", delay, 8, -65280)
+    delay[16] = 4
+    assert commands.fairlight_source(1301, -65280, delay=4) == build_command("CFSP", bytes(delay))
+    expander = bytearray(40)
+    expander[0] = 1
+    struct.pack_into(">H", expander, 2, 1)
+    struct.pack_into(">q", expander, 8, -256)
+    expander[16] = 1
+    assert commands.fairlight_expander(1, -256, enabled=True) == build_command(
+        "CIXP", bytes(expander)
+    )
     data = bytearray(48)
     struct.pack_into(">HH", data, 0, 0x80, 1)
     struct.pack_into(">q", data, 8, -256)

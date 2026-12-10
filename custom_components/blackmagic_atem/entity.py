@@ -30,7 +30,7 @@ _DOMAINS: tuple[tuple[type, str], ...] = (
 # recorder (they change with every tweak and are re-sent by the switcher).
 DETAIL_ATTRIBUTES = frozenset(
     {
-        "pan", "gain", "eq", "eq_gain", "makeup_gain",
+        "pan", "gain", "delay", "max_delay", "eq", "eq_gain", "makeup_gain", "expander",
         "compressor", "compressor_threshold", "compressor_ratio", "compressor_attack",
         "compressor_hold", "compressor_release", "limiter", "limiter_threshold",
         "limiter_attack", "limiter_hold", "limiter_release",
@@ -62,6 +62,11 @@ def rate_duration(rate: int | None, video_mode: int | None) -> str | None:
         return None
     whole = round(fps)
     return f"{rate // whole}:{rate % whole:02d}"
+
+
+def channel_label(hub: AtemHub, key: str) -> str:
+    """Current label of an audio channel (follows renames on the switcher)."""
+    return next((c["label"] for c in hub.caps.audio if c["key"] == key), key)
 
 
 def camera_label(hub: AtemHub, camera: int) -> str:
@@ -125,6 +130,11 @@ class MonitorSensor(AtemEntity, SensorEntity):
                 self._attr_options = list(inner.options)
         elif isinstance(inner, NumberEntity):
             self._attr_native_unit_of_measurement = inner.native_unit_of_measurement
+
+    @property
+    def name(self) -> str | None:
+        """Same as the control (follows renames)."""
+        return self._inner.name
 
     @property
     def available(self) -> bool:

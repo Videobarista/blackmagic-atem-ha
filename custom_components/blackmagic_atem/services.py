@@ -38,6 +38,7 @@ SERVICES: dict[str, tuple[str, dict[Any, Any]]] = {
             vol.Optional("fader"): _range(-100, 10),
             vol.Optional("pan"): _range(-100, 100),
             vol.Optional("gain"): _range(-100, 6),
+            vol.Optional("delay"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
             vol.Optional("eq"): cv.boolean,
             vol.Optional("eq_gain"): _range(-20, 20),
             vol.Optional("makeup_gain"): _range(0, 20),
@@ -54,6 +55,7 @@ SERVICES: dict[str, tuple[str, dict[Any, Any]]] = {
             vol.Optional("release"): _range(50, 4000),
         },
     ),
+    "set_expander": ("async_set_expander", {vol.Required("enabled"): cv.boolean}),
     "set_limiter": (
         "async_set_limiter",
         {
