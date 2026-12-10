@@ -58,8 +58,6 @@ entity of its own is set with an [action](#actions).
 <details>
 <summary><b>All entities and attributes in detail</b></summary>
 
-<sub>
-
 **Always**
 - **Connection** (binary sensor): off when the switcher is unreachable. **Model**, **Video mode**, **IP address** (with port and unique id; the unique id is also the device's serial number) and **Power supply** (one per input; two on dual-supply models).
 - **Input on air** (sensor): the sources on air from the switcher's own tally, for example `2`, or `2, 5` during a mix or with a keyer on air. External inputs by number, other sources (media players, colors) by short name. Attributes: `names`, `preview`, `preview_names`.
@@ -88,7 +86,6 @@ entity of its own is set with an [action](#actions).
 
 Detail attributes are kept out of the recorder; the states (fader, tally) and `on_air` are recorded.
 
-</sub>
 </details>
 
 ## Intended use: tiles
@@ -237,6 +234,7 @@ automation:
           title: "ATEM"
           message: "{{ trigger.event.data.message }}"
 ```
+
 </details>
 
 <details>
@@ -261,12 +259,11 @@ cards:
   - type: tile
     entity: sensor.atem_mini_extreme_mixer_message
 ```
+
 </details>
 
 <details>
 <summary><b>How it works</b></summary>
-
-<sub>
 
 - **Push, not polling.** The switcher sends its full state on connect and every change afterwards; changes are bundled for 50 ms and an entity is only written when what it shows changed. Per-frame timecode is ignored.
 - **Switched off is normal.** Entities become unavailable and the integration reconnects in the background (2 s up to 60 s). Also when the switcher is off while Home Assistant starts: the entities come from the capabilities stored at the last connection.
@@ -276,13 +273,10 @@ cards:
 - **New address.** Discovery follows a switcher to a new IP address, after the new address confirms the switcher's unique id.
 - **Removal.** Delete the entry under Devices & Services, then remove the integration in HACS. The small capabilities file in `.storage` goes with the entry.
 
-</sub>
 </details>
 
 <details>
 <summary><b>Security</b></summary>
-
-<sub>
 
 The ATEM protocol has **no password and no encryption**: anyone on the same network can control the switcher, including starting a live stream. Only the network can protect that: put AV equipment in its own VLAN, allow UDP 9910 only from Home Assistant and your ATEM Software Control computers, keep switchers unreachable from the internet and use fixed DHCP reservations.
 
@@ -297,20 +291,16 @@ What the integration adds on top:
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-</sub>
 </details>
 
 <a id="local-only"></a><a id="quality-scale"></a>
 <details>
 <summary><b>Local only and quality scale</b></summary>
 
-<sub>
-
 The integration only talks to your switcher. `scripts/check_local_only.py` (the **Local only** badge) checks the manifest and code: local IoT class, no cloud, no extra packages, no listeners or HTTP clients, only UDP sockets to one remote address, no hard-coded addresses. The bundled tile features are one JavaScript file served by Home Assistant's own web server; the check makes sure it makes no network calls and contains no addresses. The tests also record every socket opened and check that each goes to the address you entered.
 
 Aligned with the Home Assistant quality scale **Bronze** (a self-assessment; Home Assistant only grades core integrations), see [`quality_scale.yaml`](custom_components/blackmagic_atem/quality_scale.yaml). One deliberate deviation: setup does not fail while a switcher is switched off, because in a studio that is normal.
 
-</sub>
 </details>
 
 ## License
