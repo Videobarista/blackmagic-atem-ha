@@ -489,7 +489,26 @@ def test_audio_controls_from_captures() -> None:
     right = state.fairlight_sources[(1, -255)]
     assert (right.fader, right.gain, right.balance) == (-480, 66, -1150)
     assert state.fairlight_sources[(2, -65280)].max_delay == 1
-    assert state.fairlight_dynamics[(1, -256)] == {"compressor": True, "limiter": True}
+    dynamics = state.fairlight_dynamics[(1, -256)]
+    assert dynamics["compressor"] == {
+        "enabled": True,
+        "threshold": -3500,
+        "ratio": 200,
+        "attack": 140,
+        "hold": 0,
+        "release": 9300,
+    }
+    assert dynamics["limiter"]["threshold"] == -1200
+    assert dynamics["limiter"]["attack"] == 71
+    assert (left.eq_gain, left.makeup_gain) == (0, 0)
+    # Tally: input 1 on program and preview; audio tally of input 1 (both sides).
+    assert state.tally[1] == 3
+    assert state.fairlight_audio_tally[(1, -256)] is True
+    assert state.fairlight_audio_tally[(2, -65280)] is False
+    studio_tally = state_from_capture("production_studio_4k")
+    assert studio_tally.tally[3] == 3
+    assert studio_tally.classic_audio_tally[3] is True
+    assert studio_tally.classic_audio_tally[2] is False
     assert state.stream_duration == 0
     studio = state_from_capture("production_studio_4k")
     assert (studio.classic_audio[2].gain, studio.classic_audio[2].balance) == (15327, -900)
@@ -511,10 +530,21 @@ def test_audio_commands() -> None:
     struct.pack_into(">H", compressor, 2, 1)
     struct.pack_into(">q", compressor, 8, -256)
     compressor[16] = 1
-    assert commands.fairlight_dynamics(1, -256, "compressor", True) == build_command(
+    assert commands.fairlight_compressor(1, -256, enabled=True) == build_command(
         "CICP", bytes(compressor)
     )
-    assert len(commands.fairlight_dynamics(1, -256, "limiter", False)) == 8 + 36
+    full = commands.fairlight_compressor(
+        1, -256, enabled=False, threshold=-2000, ratio=400, attack=500, hold=0, release=10000
+    )
+    assert full[8] == 0x3F
+    assert struct.unpack_from(">ih2xiii", full, 8 + 20) == (-2000, 400, 500, 0, 10000)
+    limiter = commands.fairlight_limiter(1, -256, threshold=-600, release=5000)
+    assert len(limiter) == 8 + 36
+    assert limiter[8] == 0x02 | 0x10
+    assert struct.unpack_from(">iiii", limiter, 8 + 20) == (-600, 0, 0, 5000)
+    eq = commands.fairlight_source(1, -256, eq_gain=-300, makeup_gain=600)
+    assert struct.unpack_from(">H", eq, 8)[0] == 0x10 | 0x20
+    assert struct.unpack_from(">ii", eq, 8 + 28) == (-300, 600)
     cami = bytes([2, 0, 0, 1, 0, 0, 0x40, 0, 0, 0, 0, 0])
     assert commands.classic_audio(1, gain=16384) == build_command("CAMI", cami)
     cami = bytes([4, 0, 0, 1, 0, 0, 0, 0, 0x07, 0xD0, 0, 0])
@@ -529,7 +559,11 @@ def test_audio_commands() -> None:
         lambda: commands.fairlight_source(1, -256, gain=-10001),
         lambda: commands.fairlight_source(1, -256, balance=10001),
         lambda: commands.fairlight_source(1, 2**63, eq=True),
-        lambda: commands.fairlight_dynamics(1, -256, "expander", True),
+        lambda: commands.fairlight_compressor(1, -256),
+        lambda: commands.fairlight_compressor(1, -256, ratio=50),
+        lambda: commands.fairlight_limiter(1, -256),
+        lambda: commands.fairlight_limiter(1, -256, threshold=10),
+        lambda: commands.fairlight_source(1, -256, makeup_gain=-1),
         lambda: commands.classic_audio(1),
         lambda: commands.classic_audio(1, gain=70000),
     ],
@@ -538,3 +572,22 @@ def test_audio_commands_validate(call) -> None:
     """Out-of-range audio values never reach the wire."""
     with pytest.raises(ValueError):
         call()
+
+
+def test_tally_records_are_bounded() -> None:
+    """Short or oversized tally records are handled without errors."""
+    state = AtemState()
+    assert state.apply("TlSr", struct.pack(">H", 500) + bytes([0, 1, 1])) == {("tally",)}
+    assert state.tally == {1: 1}
+    assert state.apply("TlSr", struct.pack(">H", 500) + bytes([0, 1, 1])) == set()
+    assert state.apply("AMTl", struct.pack(">H", 2) + bytes([0, 1, 1, 0, 2, 0])) == {
+        ("audio_tally",)
+    }
+    assert state.classic_audio_tally == {1: True, 2: False}
+    assert state.apply("AMTl", struct.pack(">H", 2) + bytes([0, 1, 1, 0, 2, 0])) == set()
+    record = struct.pack(">H", 9) + bytes(6) + struct.pack(">qHB", -256, 1, 1)
+    assert state.apply("FMTl", record) == {("audio_tally",)}
+    assert state.fairlight_audio_tally == {(1, -256): True}
+    assert state.apply("FMTl", record) == set()
+    with pytest.raises(ProtocolError):
+        state.apply("TlSr", b"")

@@ -1,0 +1,395 @@
+set_audio:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: number
+  fields:
+    fader:
+      selector:
+        number:
+          min: -100
+          max: 10
+          step: 0.1
+          mode: box
+          unit_of_measurement: dB
+    pan:
+      selector:
+        number:
+          min: -100
+          max: 100
+          step: 1
+          mode: box
+          unit_of_measurement: '%'
+    gain:
+      selector:
+        number:
+          min: -100
+          max: 6
+          step: 0.1
+          mode: box
+          unit_of_measurement: dB
+    eq: &id001
+      selector:
+        boolean: {}
+    eq_gain:
+      selector:
+        number:
+          min: -20
+          max: 20
+          step: 0.1
+          mode: box
+          unit_of_measurement: dB
+    makeup_gain:
+      selector:
+        number:
+          min: 0
+          max: 20
+          step: 0.1
+          mode: box
+          unit_of_measurement: dB
+set_compressor:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: number
+  fields:
+    enabled: *id001
+    threshold:
+      selector:
+        number:
+          min: -50
+          max: 0
+          step: 0.1
+          mode: box
+          unit_of_measurement: dB
+    ratio:
+      selector:
+        number:
+          min: 1.2
+          max: 20
+          step: 0.1
+          mode: box
+    attack:
+      selector:
+        number:
+          min: 0.7
+          max: 100
+          step: 0.1
+          mode: box
+          unit_of_measurement: ms
+    hold:
+      selector:
+        number:
+          min: 0
+          max: 4000
+          step: 1
+          mode: box
+          unit_of_measurement: ms
+    release:
+      selector:
+        number:
+          min: 50
+          max: 4000
+          step: 1
+          mode: box
+          unit_of_measurement: ms
+set_limiter:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: number
+  fields:
+    enabled: *id001
+    threshold:
+      selector:
+        number:
+          min: -30
+          max: 0
+          step: 0.1
+          mode: box
+          unit_of_measurement: dB
+    attack:
+      selector:
+        number:
+          min: 0.7
+          max: 30
+          step: 0.1
+          mode: box
+          unit_of_measurement: ms
+    hold:
+      selector:
+        number:
+          min: 0
+          max: 4000
+          step: 1
+          mode: box
+          unit_of_measurement: ms
+    release:
+      selector:
+        number:
+          min: 50
+          max: 4000
+          step: 1
+          mode: box
+          unit_of_measurement: ms
+set_camera:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: number
+  fields:
+    iris:
+      selector:
+        number:
+          min: 0.0
+          max: 100.0
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    focus:
+      selector:
+        number:
+          min: 0.0
+          max: 100.0
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    zoom:
+      selector:
+        number:
+          min: 0.0
+          max: 100.0
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    gain:
+      selector:
+        number:
+          min: -12
+          max: 36
+          step: 2
+          mode: box
+          unit_of_measurement: dB
+    white_balance:
+      selector:
+        number:
+          min: 2500
+          max: 10000
+          step: 50
+          mode: box
+          unit_of_measurement: K
+    tint:
+      selector:
+        number:
+          min: -50
+          max: 50
+          step: 1.0
+          mode: box
+    shutter:
+      selector:
+        number:
+          min: 24
+          max: 2000
+          step: 1.0
+          mode: box
+    lift_r:
+      selector:
+        number:
+          min: -2.0
+          max: 2.0
+          step: 0.01
+          mode: box
+    lift_g:
+      selector:
+        number:
+          min: -2.0
+          max: 2.0
+          step: 0.01
+          mode: box
+    lift_b:
+      selector:
+        number:
+          min: -2.0
+          max: 2.0
+          step: 0.01
+          mode: box
+    lift_y:
+      selector:
+        number:
+          min: -2.0
+          max: 2.0
+          step: 0.01
+          mode: box
+    gamma_r:
+      selector:
+        number:
+          min: -4.0
+          max: 4.0
+          step: 0.01
+          mode: box
+    gamma_g:
+      selector:
+        number:
+          min: -4.0
+          max: 4.0
+          step: 0.01
+          mode: box
+    gamma_b:
+      selector:
+        number:
+          min: -4.0
+          max: 4.0
+          step: 0.01
+          mode: box
+    gamma_y:
+      selector:
+        number:
+          min: -4.0
+          max: 4.0
+          step: 0.01
+          mode: box
+    gain_r:
+      selector:
+        number:
+          min: 0.0
+          max: 16.0
+          step: 0.01
+          mode: box
+    gain_g:
+      selector:
+        number:
+          min: 0.0
+          max: 16.0
+          step: 0.01
+          mode: box
+    gain_b:
+      selector:
+        number:
+          min: 0.0
+          max: 16.0
+          step: 0.01
+          mode: box
+    gain_y:
+      selector:
+        number:
+          min: 0.0
+          max: 16.0
+          step: 0.01
+          mode: box
+    offset_r:
+      selector:
+        number:
+          min: -8.0
+          max: 8.0
+          step: 0.01
+          mode: box
+    offset_g:
+      selector:
+        number:
+          min: -8.0
+          max: 8.0
+          step: 0.01
+          mode: box
+    offset_b:
+      selector:
+        number:
+          min: -8.0
+          max: 8.0
+          step: 0.01
+          mode: box
+    offset_y:
+      selector:
+        number:
+          min: -8.0
+          max: 8.0
+          step: 0.01
+          mode: box
+    contrast:
+      selector:
+        number:
+          min: 0.0
+          max: 200
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    pivot:
+      selector:
+        number:
+          min: 0.0
+          max: 100.0
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    luma_mix:
+      selector:
+        number:
+          min: 0.0
+          max: 100.0
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    hue:
+      selector:
+        number:
+          min: -180
+          max: 180
+          step: 1.0
+          mode: box
+          unit_of_measurement: °
+    saturation:
+      selector:
+        number:
+          min: 0.0
+          max: 200
+          step: 1.0
+          mode: box
+          unit_of_measurement: '%'
+    detail:
+      selector:
+        select:
+          options:
+          - 'off'
+          - low
+          - medium
+          - high
+          translation_key: camera_detail
+camera_action:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: number
+  fields:
+    action:
+      required: true
+      selector:
+        select:
+          options:
+          - auto_focus
+          - auto_iris
+          - auto_white_balance
+          - reset_shading
+          translation_key: camera_action
+set_rates:
+  target:
+    entity:
+    - integration: blackmagic_atem
+      domain: select
+    - integration: blackmagic_atem
+      domain: switch
+  fields:
+    transition_rate:
+      selector:
+        number:
+          min: 1
+          max: 250
+          step: 1
+          mode: box
+          unit_of_measurement: frames
+    fade_to_black_rate:
+      selector:
+        number:
+          min: 1
+          max: 250
+          step: 1
+          mode: box
+          unit_of_measurement: frames

@@ -1,4 +1,4 @@
-"""Buttons: Cut and Auto per M/E, macros, and camera actions (auto focus, ...)."""
+"""Buttons: Cut and Auto per M/E, run a macro, stop the running macro."""
 
 from __future__ import annotations
 
@@ -8,9 +8,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
 from .atem import commands
-from .camera import CAMERA_ACTIONS, CameraAction
-from .const import SECTION_CAMERA, SECTION_SWITCHING
-from .entity import AtemEntity, camera_label, number, section_name
+from .const import SECTION_SWITCHING
+from .entity import AtemEntity, number, section_name
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -23,13 +22,8 @@ async def async_setup_entry(
 ) -> None:
     """Create the buttons; macro buttons follow the switcher's macro list."""
     hub = entry.runtime_data
-    async_add_entities(
-        CameraActionButton(hub, camera, action, camera_label(hub, camera))
-        for camera in hub.cameras
-        for action in CAMERA_ACTIONS
-        if hub.shading or not action.shading
-    )
-    if SECTION_SWITCHING not in hub.sections:
+    # Monitor only: nothing that controls the switcher.
+    if hub.monitor_only or SECTION_SWITCHING not in hub.sections:
         return
     entities: list[ButtonEntity] = []
     for me in range(hub.caps.mix_effects):
@@ -113,22 +107,3 @@ class MacroStopButton(AtemEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Stop whatever macro runs."""
         await self.hub.async_send(commands.macro_stop())
-
-
-class CameraActionButton(AtemEntity, ButtonEntity):
-    """A one-shot camera command: auto focus, auto iris, auto white balance, reset shading."""
-
-    _section = SECTION_CAMERA
-
-    def __init__(self, hub: AtemHub, camera: int, action: CameraAction, label: str) -> None:
-        super().__init__(hub, f"camera{camera}_{action.key}", f"{label} {action.name}")
-        self._camera = camera
-        self._action = action
-        self._attr_icon = action.icon
-
-    async def async_press(self) -> None:
-        """Send the command to the camera."""
-        action = self._action
-        await self.hub.async_send(
-            commands.camera_control(self._camera, action.category, action.parameter, action.kind)
-        )

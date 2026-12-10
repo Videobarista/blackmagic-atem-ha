@@ -20,8 +20,9 @@ from .atem import (
     streaming_error,
     streaming_state,
 )
+from .atem.state import PORT_EXTERNAL
 from .const import SECTION_SWITCHING
-from .entity import AtemEntity
+from .entity import AtemEntity, MonitorSensor
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -40,6 +41,7 @@ async def async_setup_entry(
         AddressSensor(hub),
         VideoModeSensor(hub),
         MixerMessageSensor(hub),
+        InputsOnAirSensor(hub),
     ]
     if caps.has_streaming:
         entities.append(StreamingSensor(hub))
@@ -51,9 +53,60 @@ async def async_setup_entry(
         entities.append(RecordingTimeSensor(hub))
     if SECTION_SWITCHING in hub.sections:
         entities.append(MacroRunningSensor(hub))
-        for me in range(caps.mix_effects):
-            entities.append(NextTransitionSensor(hub, me))
+    if hub.monitor_only:
+        # Every select and number, shown read-only.
+        from . import number, select  # noqa: PLC0415
+
+        entities.extend(
+            MonitorSensor(inner)
+            for inner in [*select.build_entities(hub), *number.build_entities(hub)]
+        )
     async_add_entities(entities)
+
+
+class InputsOnAirSensor(AtemEntity, SensorEntity):
+    """Which sources are on air (program tally), e.g. "2" or "2,5" during a mix.
+
+    External inputs are shown by number, other sources (media players, colors,
+    keys) by their short name. Comes from the switcher's own tally, so keyers,
+    downstream keyers and transitions count too.
+    """
+
+    _attr_icon = "mdi:television-classic"
+
+    def __init__(self, hub: AtemHub) -> None:
+        super().__init__(hub, "inputs_on_air", "Inputs on air")
+        self._listen = (("tally",), ("sources",))
+
+    def _sources(self, bit: int) -> list[int]:
+        state = self.hub.client.state
+        ids = [source for source, flags in state.tally.items() if flags & bit and source != 0]
+        external = sorted(
+            s for s in ids if s in state.sources and state.sources[s].internal_type == PORT_EXTERNAL
+        )
+        return external + sorted(s for s in ids if s not in external)
+
+    def _short(self, source: int) -> str:
+        item = self.hub.client.state.sources.get(source)
+        if item is not None and item.internal_type == PORT_EXTERNAL:
+            return str(source)
+        return item.short_name if item is not None and item.short_name else str(source)
+
+    @property
+    def native_value(self) -> str:
+        """Sources on air, comma separated, or "none"."""
+        on_air = self._sources(1)
+        return ",".join(self._short(s) for s in on_air)[:255] or "none"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Names of the sources on air, and what is on preview."""
+        preview = self._sources(2)
+        return {
+            "names": [self.hub.caps.label(s) for s in self._sources(1)],
+            "preview": ",".join(self._short(s) for s in preview) or "none",
+            "preview_names": [self.hub.caps.label(s) for s in preview],
+        }
 
 
 class ModelSensor(AtemEntity, SensorEntity):
@@ -149,29 +202,6 @@ class MacroRunningSensor(AtemEntity, SensorEntity):
         if index is None:
             return "idle"
         return self.hub.caps.macros.get(index) or f"Macro {index + 1}"
-
-
-class NextTransitionSensor(AtemEntity, SensorEntity):
-    """What Cut and Auto take on an M/E: background and/or keyers."""
-
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:layers-triple"
-
-    def __init__(self, hub: AtemHub, me: int) -> None:
-        super().__init__(hub, f"me{me + 1}_next_transition", f"ME{me + 1} Next transition")
-        self._me = me
-        self._listen = (("transition", me),)
-
-    @property
-    def native_value(self) -> str | None:
-        """For example "Background", "Key 1" or "Background + Key 2"."""
-        selection = self.hub.client.state.transition_selection.get(self._me)
-        if selection is None:
-            return None
-        parts = ["Background"] if selection & 1 else []
-        parts += [f"Key {bit}" for bit in range(1, 8) if selection & (1 << bit)]
-        return " + ".join(parts) or "None"
 
 
 class StreamingSensor(AtemEntity, SensorEntity):

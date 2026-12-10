@@ -11,8 +11,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
 from .atem import commands, recording_error, recording_state, streaming_error, streaming_state
-from .const import SECTION_AUDIO, SECTION_SWITCHING
-from .entity import AtemEntity
+from .const import SECTION_SWITCHING
+from .entity import AtemEntity, rate_duration
 from .hub import DISK_PROBLEMS, AtemHub
 
 PARALLEL_UPDATES = 0
@@ -23,27 +23,29 @@ async def async_setup_entry(
     entry: AtemConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create the switches."""
+    """Create the switches (fade to black and keyers as binary sensors in monitor-only mode)."""
     hub = entry.runtime_data
+    if hub.monitor_only:
+        return
+    entities: list[SwitchEntity] = []
+    if hub.caps.has_streaming:
+        entities.append(StreamingSwitch(hub))
+    if hub.caps.has_recording:
+        entities.append(RecordingSwitch(hub))
+    entities.extend(build_entities(hub))
+    async_add_entities(entities)
+
+
+def build_entities(hub: AtemHub) -> list[SwitchEntity]:
+    """Fade to black, keyers and DSKs (also used in monitor-only mode)."""
     caps = hub.caps
     entities: list[SwitchEntity] = []
-    if caps.has_streaming:
-        entities.append(StreamingSwitch(hub))
-    if caps.has_recording:
-        entities.append(RecordingSwitch(hub))
     if SECTION_SWITCHING in hub.sections:
         for me in range(caps.mix_effects):
             entities.append(FadeToBlackSwitch(hub, me))
             entities.extend(KeyerSwitch(hub, me, keyer) for keyer in range(caps.keyers.get(me, 0)))
         entities.extend(DskSwitch(hub, dsk) for dsk in range(caps.dsks))
-    if SECTION_AUDIO in hub.sections:
-        for channel in hub.caps.audio:
-            if channel["kind"] == "fairlight":
-                entities.extend(
-                    AudioProcessingSwitch(hub, channel, what)
-                    for what in ("eq", "compressor", "limiter")
-                )
-    async_add_entities(entities)
+    return entities
 
 
 class FadeToBlackSwitch(AtemEntity, SwitchEntity):
@@ -56,12 +58,30 @@ class FadeToBlackSwitch(AtemEntity, SwitchEntity):
     def __init__(self, hub: AtemHub, me: int) -> None:
         super().__init__(hub, f"me{me + 1}_fade_to_black", f"ME{me + 1} Fade to black")
         self._me = me
-        self._listen = (("ftb", me),)
+        self._listen = (("ftb", me), ("video_mode",))
+        hub.anchors[self.unique_id] = self
 
     @property
     def is_on(self) -> bool | None:
         """True while fully black."""
         return self.hub.client.state.fade_to_black.get(self._me)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Fade to black rate (frames and seconds:frames)."""
+        state = self.hub.client.state
+        rate = state.fade_to_black_rate.get(self._me)
+        return {"rate": rate, "duration": rate_duration(rate, state.video_mode)}
+
+    async def async_set_rates(
+        self, *, transition_rate: int | None = None, fade_to_black_rate: int | None = None
+    ) -> None:
+        """Action set_rates on the fade to black switch: same as on the transition style."""
+        style_select = self.hub.anchors.get(f"{self.hub.uid}_me{self._me + 1}_style")
+        if transition_rate is not None and style_select is not None:
+            await style_select.async_set_rates(transition_rate=transition_rate)
+        if fade_to_black_rate is not None:
+            await self.hub.async_send(commands.fade_to_black_rate(self._me, fade_to_black_rate))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Fade to black (only if not black already: the command toggles)."""
@@ -185,54 +205,6 @@ class RecordingSwitch(AtemEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop recording."""
         await self.hub.async_send(commands.recording(False))
-
-
-class AudioProcessingSwitch(AtemEntity, SwitchEntity):
-    """EQ, compressor or limiter of a Fairlight channel on or off."""
-
-    _section = SECTION_AUDIO
-
-    _NAMES = {"eq": "EQ", "compressor": "Compressor", "limiter": "Limiter"}
-    _ICONS = {
-        "eq": "mdi:equalizer",
-        "compressor": "mdi:arrow-collapse-vertical",
-        "limiter": "mdi:format-vertical-align-top",
-    }
-
-    def __init__(self, hub: AtemHub, channel: dict[str, Any], what: str) -> None:
-        super().__init__(
-            hub, f"{channel['key']}_{what}", f"Audio {channel['label']} {self._NAMES[what]}"
-        )
-        self._what = what
-        self._index = channel["index"]
-        self._source = channel["source"]
-        self._attr_icon = self._ICONS[what]
-        self._listen = (("audio", self._index, self._source),)
-
-    @property
-    def is_on(self) -> bool | None:
-        """True when the processing is on."""
-        state = self.hub.client.state
-        key = (self._index, self._source)
-        if self._what == "eq":
-            source = state.fairlight_sources.get(key)
-            return None if source is None else source.eq_enabled
-        return state.fairlight_dynamics.get(key, {}).get(self._what)
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Switch it on."""
-        await self._set(True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Switch it off."""
-        await self._set(False)
-
-    async def _set(self, on: bool) -> None:
-        if self._what == "eq":
-            command = commands.fairlight_source(self._index, self._source, eq=on)
-        else:
-            command = commands.fairlight_dynamics(self._index, self._source, self._what, on)
-        await self.hub.async_send(command)
 
 
 # How long the switcher gets to confirm a start before we say it did not.

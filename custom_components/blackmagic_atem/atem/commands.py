@@ -265,13 +265,16 @@ def fairlight_source(
     balance: int | None = None,
     eq: bool | None = None,
     delay: int | None = None,
+    eq_gain: int | None = None,
+    makeup_gain: int | None = None,
 ) -> bytes:
-    """Set fader, input gain (dB * 100), balance, EQ on/off or delay (frames) of a source.
+    """Set fader, input gain, EQ gain, make-up gain (all dB * 100), balance, EQ on/off
+    or delay (frames) of a source. Delay is not confirmed on hardware: a Mini Extreme
+    did not change it, so the integration does not use it.
 
     Only the given values change (field mask), as on the Mini Extreme.
     """
-    if not -(2**63) <= source < 2**63:
-        raise ValueError(f"source out of range: {source!r}")
+    _source_ok(source)
     data = bytearray(48)
     mask = 0
     if delay is not None:
@@ -283,6 +286,12 @@ def fairlight_source(
     if eq is not None:
         mask |= 0x08
         data[26] = 1 if eq else 0
+    if eq_gain is not None:
+        mask |= 0x10
+        struct.pack_into(">i", data, 28, _in(eq_gain, (-2000, 2000), "EQ gain"))
+    if makeup_gain is not None:
+        mask |= 0x20
+        struct.pack_into(">i", data, 32, _in(makeup_gain, (0, 2000), "make-up gain"))
     if balance is not None:
         mask |= 0x40
         struct.pack_into(">h", data, 36, _in(balance, BALANCE_RANGE, "balance"))
@@ -296,20 +305,80 @@ def fairlight_source(
     return build_command("CFSP", bytes(data))
 
 
-def fairlight_dynamics(index: int, source: int, kind: str, enabled: bool) -> bytes:
-    """Switch the compressor or the limiter of a Fairlight source on or off."""
-    if not -(2**63) <= source < 2**63:
+def _source_ok(source: int) -> int:
+    if not isinstance(source, int) or not -(2**63) <= source < 2**63:
         raise ValueError(f"source out of range: {source!r}")
-    names = {"compressor": ("CICP", 40), "limiter": ("CILP", 36)}
-    if kind not in names:
-        raise ValueError(f"unknown dynamics: {kind!r}")
-    name, size = names[kind]
-    data = bytearray(size)
-    data[0] = 1  # field mask: enabled
+    return source
+
+
+def fairlight_compressor(
+    index: int,
+    source: int,
+    *,
+    enabled: bool | None = None,
+    threshold: int | None = None,
+    ratio: int | None = None,
+    attack: int | None = None,
+    hold: int | None = None,
+    release: int | None = None,
+) -> bytes:
+    """Compressor of a Fairlight source: on/off, threshold (dB * 100), ratio (* 100),
+    attack, hold and release (ms * 100). Only the given values change."""
+    data = bytearray(40)
+    mask = 0
+    if enabled is not None:
+        mask |= 0x01
+        data[16] = 1 if enabled else 0
+    for bit, offset, fmt, value, limits in (
+        (0x02, 20, ">i", threshold, (-10000, 0)),
+        (0x04, 24, ">h", ratio, (100, 2000)),
+        (0x08, 28, ">i", attack, (1, 100000)),
+        (0x10, 32, ">i", hold, (0, 500000)),
+        (0x20, 36, ">i", release, (1, 500000)),
+    ):
+        if value is not None:
+            mask |= bit
+            struct.pack_into(fmt, data, offset, _in(value, limits, "compressor value"))
+    if not mask:
+        raise ValueError("nothing to set")
+    data[0] = mask
     struct.pack_into(">H", data, 2, _index(index, 0x10000, "audio input"))
-    struct.pack_into(">q", data, 8, source)
-    data[16] = 1 if enabled else 0
-    return build_command(name, bytes(data))
+    struct.pack_into(">q", data, 8, _source_ok(source))
+    return build_command("CICP", bytes(data))
+
+
+def fairlight_limiter(
+    index: int,
+    source: int,
+    *,
+    enabled: bool | None = None,
+    threshold: int | None = None,
+    attack: int | None = None,
+    hold: int | None = None,
+    release: int | None = None,
+) -> bytes:
+    """Limiter of a Fairlight source: on/off, threshold (dB * 100), attack, hold and
+    release (ms * 100). Only the given values change."""
+    data = bytearray(36)
+    mask = 0
+    if enabled is not None:
+        mask |= 0x01
+        data[16] = 1 if enabled else 0
+    for bit, offset, value, limits in (
+        (0x02, 20, threshold, (-10000, 0)),
+        (0x04, 24, attack, (1, 100000)),
+        (0x08, 28, hold, (0, 500000)),
+        (0x10, 32, release, (1, 500000)),
+    ):
+        if value is not None:
+            mask |= bit
+            struct.pack_into(">i", data, offset, _in(value, limits, "limiter value"))
+    if not mask:
+        raise ValueError("nothing to set")
+    data[0] = mask
+    struct.pack_into(">H", data, 2, _index(index, 0x10000, "audio input"))
+    struct.pack_into(">q", data, 8, _source_ok(source))
+    return build_command("CILP", bytes(data))
 
 
 def classic_audio(index: int, *, gain: int | None = None, balance: int | None = None) -> bytes:

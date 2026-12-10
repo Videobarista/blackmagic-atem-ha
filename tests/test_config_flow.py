@@ -13,9 +13,9 @@ from custom_components.blackmagic_atem.atem import AtemRefusedError, AtemService
 from custom_components.blackmagic_atem.const import (
     CONF_CAMERAS,
     CONF_HOST,
+    CONF_MONITOR_ONLY,
     CONF_PORT,
     CONF_SECTIONS,
-    CONF_SHADING,
     DOMAIN,
     SECTION_CAMERA,
     SECTION_SWITCHING,
@@ -60,7 +60,7 @@ async def test_user_flow(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "ATEM Mini Extreme"
     assert result["data"] == USER_INPUT
-    assert result["options"] == SECTIONS
+    assert result["options"] == {**SECTIONS, CONF_MONITOR_ONLY: False}
     assert result["result"].unique_id == MINI_UID
     assert FakeClient.instances[-1].connected is False
 
@@ -260,7 +260,7 @@ async def test_reconfigure(hass: HomeAssistant, mock_config_entry: MockConfigEnt
     assert result["reason"] == "reconfigure_successful"
     assert mock_config_entry.data[CONF_HOST] == "192.0.2.20"
     # Sections untouched unless chosen.
-    assert mock_config_entry.options == {CONF_SECTIONS: ["switching"]}
+    assert mock_config_entry.options == {CONF_SECTIONS: ["switching"], CONF_MONITOR_ONLY: False}
 
 
 async def test_reconfigure_sections(
@@ -274,7 +274,10 @@ async def test_reconfigure_sections(
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
-    assert mock_config_entry.options == {CONF_SECTIONS: ["switching", "media"]}
+    assert mock_config_entry.options == {
+        CONF_SECTIONS: ["switching", "media"],
+        CONF_MONITOR_ONLY: False,
+    }
 
 
 async def test_reconfigure_wrong_device(
@@ -321,7 +324,7 @@ async def test_options_flow(hass: HomeAssistant, mock_config_entry: MockConfigEn
         result["flow_id"], {CONF_SECTIONS: []}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert mock_config_entry.options == {CONF_SECTIONS: []}
+    assert mock_config_entry.options == {CONF_SECTIONS: [], CONF_MONITOR_ONLY: False}
 
 
 def _camera_labels(result: dict[str, Any]) -> list[str]:
@@ -332,7 +335,7 @@ def _camera_labels(result: dict[str, Any]) -> list[str]:
 
 
 async def test_user_flow_with_cameras(hass: HomeAssistant) -> None:
-    """The camera section asks which camera ids to add, and whether to add shading."""
+    """The camera section asks which camera ids to add."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}, data=USER_INPUT
     )
@@ -342,18 +345,16 @@ async def test_user_flow_with_cameras(hass: HomeAssistant) -> None:
     assert result["step_id"] == "cameras"
     assert _camera_labels(result)[:2] == ["1: Input 1", "2: Input 2"]
     assert len(_camera_labels(result)) == 8
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_CAMERAS: [], CONF_SHADING: True}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_CAMERAS: []})
     assert result["errors"] == {CONF_CAMERAS: "no_cameras"}
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_CAMERAS: ["3", "1"], CONF_SHADING: True}
+        result["flow_id"], {CONF_CAMERAS: ["3", "1"]}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"] == {
         CONF_SECTIONS: [SECTION_SWITCHING, SECTION_CAMERA],
+        CONF_MONITOR_ONLY: False,
         CONF_CAMERAS: ["1", "3"],
-        CONF_SHADING: True,
     }
 
 
@@ -366,14 +367,14 @@ async def test_reconfigure_cameras(hass: HomeAssistant, mock_config_entry: MockC
     )
     assert result["step_id"] == "cameras"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_CAMERAS: ["2"], CONF_SHADING: False}
+        result["flow_id"], {CONF_CAMERAS: ["2"]}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     assert mock_config_entry.options == {
         CONF_SECTIONS: [SECTION_SWITCHING, SECTION_CAMERA],
+        CONF_MONITOR_ONLY: False,
         CONF_CAMERAS: ["2"],
-        CONF_SHADING: False,
     }
 
 
@@ -392,11 +393,11 @@ async def test_options_flow_cameras_not_loaded(
     assert result["step_id"] == "cameras"
     assert _camera_labels(result) == ["4"]
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CAMERAS: [], CONF_SHADING: False}
+        result["flow_id"], {CONF_CAMERAS: []}
     )
     assert result["errors"] == {CONF_CAMERAS: "no_cameras"}
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CAMERAS: ["4"], CONF_SHADING: True}
+        result["flow_id"], {CONF_CAMERAS: ["4"]}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert mock_config_entry.options[CONF_SHADING] is True
+    assert mock_config_entry.options[CONF_CAMERAS] == ["4"]

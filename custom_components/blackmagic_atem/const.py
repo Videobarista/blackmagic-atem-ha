@@ -9,14 +9,14 @@ CONF_HOST = "host"
 CONF_PORT = "port"
 CONF_SECTIONS = "sections"
 CONF_CAMERAS = "cameras"
-CONF_SHADING = "shading"
+CONF_MONITOR_ONLY = "monitor_only"
 
 DEFAULT_PORT = 9910
 
 # Sections, named after the main pages of ATEM Software Control. Media,
 # audio and camera are opt-in so a big switcher does not flood Home
 # Assistant with entities nobody asked for; camera control also asks which
-# camera ids to add, and shading (color correction) is a separate choice.
+# camera ids to add. "Monitor only" shows everything but never controls.
 SECTION_SWITCHING = "switching"
 SECTION_MEDIA = "media"
 SECTION_AUDIO = "audio"

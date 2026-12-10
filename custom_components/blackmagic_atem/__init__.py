@@ -5,11 +5,19 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, STORAGE_VERSION
 from .hub import AtemHub
+from .services import async_register_services
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -21,6 +29,12 @@ PLATFORMS: list[Platform] = [
 ]
 
 type AtemConfigEntry = ConfigEntry[AtemHub]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions once for the integration."""
+    async_register_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AtemConfigEntry) -> bool:
@@ -42,7 +56,7 @@ def _remove_stale_entities(hass: HomeAssistant, entry: AtemConfigEntry, hub: Ate
     """Entities of a section that was switched off (or a deleted macro) leave the registry."""
     registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if entity.unique_id not in hub.created_unique_ids:
+        if (entity.domain, entity.unique_id) not in hub.created_unique_ids:
             registry.async_remove(entity.entity_id)
 
 

@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
 from .const import SECTION_SWITCHING
-from .entity import AtemEntity
+from .entity import AtemEntity, MonitorBinarySensor
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -29,6 +29,11 @@ async def async_setup_entry(
     )
     if SECTION_SWITCHING in hub.sections:
         entities.extend(InTransitionSensor(hub, me) for me in range(caps.mix_effects))
+    if hub.monitor_only:
+        # Fade to black, keyers and DSKs, shown read-only.
+        from . import switch  # noqa: PLC0415
+
+        entities.extend(MonitorBinarySensor(inner) for inner in switch.build_entities(hub))
     async_add_entities(entities)
 
 

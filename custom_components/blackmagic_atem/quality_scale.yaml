@@ -1,8 +1,8 @@
 rules:
   # Bronze
   action-setup:
-    status: exempt
-    comment: The integration does not register custom service actions.
+    status: done
+    comment: The actions are registered once in async_setup; they check their target entity at call time.
   appropriate-polling:
     status: done
     comment: >-
@@ -17,9 +17,7 @@ rules:
     comment: >-
       No Python requirements. The ATEM protocol client lives in the
       integration itself (atem/) and is MIT licensed like the rest.
-  docs-actions:
-    status: exempt
-    comment: The integration does not register custom service actions.
+  docs-actions: done
   docs-high-level-description: done
   docs-installation-instructions: done
   docs-removal-instructions: done

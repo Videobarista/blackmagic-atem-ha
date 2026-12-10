@@ -41,9 +41,9 @@ from .capabilities import Capabilities
 from .const import (
     CONF_CAMERAS,
     CONF_HOST,
+    CONF_MONITOR_ONLY,
     CONF_PORT,
     CONF_SECTIONS,
-    CONF_SHADING,
     DEFAULT_PORT,
     DEFAULT_SECTIONS,
     DOMAIN,
@@ -92,14 +92,15 @@ class AtemHub:
         self.host: str = entry.data[CONF_HOST]
         self.port: int = entry.data.get(CONF_PORT, DEFAULT_PORT)
         self.sections: set[str] = set(entry.options.get(CONF_SECTIONS, DEFAULT_SECTIONS))
-        # Camera ids to control, and whether their shading gets entities.
+        # Monitor only: entities show the switcher's state, nothing is ever sent.
+        self.monitor_only: bool = bool(entry.options.get(CONF_MONITOR_ONLY, False))
+        # Camera ids that get an entity.
         self.cameras: list[int] = []
         if SECTION_CAMERA in self.sections:
             self.cameras = sorted(
                 {int(c) for c in entry.options.get(CONF_CAMERAS, []) if str(c).isdigit()}
                 & set(range(1, 256))
             )
-        self.shading: bool = bool(entry.options.get(CONF_SHADING)) and bool(self.cameras)
         self.uid: str = entry.unique_id or entry.entry_id
         self.client = AtemClient(
             self.host, self.port, on_change=self._on_change, on_disconnect=self._on_disconnect
@@ -111,8 +112,10 @@ class AtemHub:
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )
-        # Unique ids of every entity built for this setup (stale ones get removed).
-        self.created_unique_ids: set[str] = set()
+        # (domain, unique id) of every entity built for this setup; others get removed.
+        self.created_unique_ids: set[tuple[str, str]] = set()
+        # Entities that actions can target (audio strips, cameras, rates), by unique id.
+        self.anchors: dict[str, Any] = {}
         self._listeners: dict[tuple[Any, ...], set[CALLBACK_TYPE]] = {}
         self._pending: set[tuple[Any, ...]] = set()
         self._flush_handle: asyncio.TimerHandle | None = None
@@ -209,7 +212,9 @@ class AtemHub:
     # -- commands -------------------------------------------------------------
 
     async def async_send(self, *commands: bytes) -> None:
-        """Send commands; raises HomeAssistantError when the switcher is not connected."""
+        """Send commands; raises HomeAssistantError when not connected or monitor only."""
+        if self.monitor_only:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="monitor_only")
         try:
             self.client.send(*commands)
         except AtemError as err:

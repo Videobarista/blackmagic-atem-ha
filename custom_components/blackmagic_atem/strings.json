@@ -20,9 +20,13 @@
       },
       "sections": {
         "title": "Sections",
-        "description": "Choose which parts of the switcher get entities. Media, audio and camera are off by default, so a big switcher does not flood Home Assistant. Connection, model, IP address, power supplies, video mode, mixer messages, and on air/record with their status and stream bitrate are always there. You can change this later under Configure or Reconfigure.",
+        "description": "Choose which parts of the switcher get entities. Media, audio and camera are off by default, so a big switcher does not flood Home Assistant. Connection, model, IP address, power supplies, video mode, mixer messages, inputs on air, and on air/record with their status are always there. You can change this later under Configure or Reconfigure.",
         "data": {
-          "sections": "Sections"
+          "sections": "Sections",
+          "monitor_only": "Monitor only"
+        },
+        "data_description": {
+          "monitor_only": "Show everything the switcher does, but never control it: controls become read-only sensors and actions are refused."
         }
       },
       "reconfigure": {
@@ -30,20 +34,21 @@
         "data": {
           "host": "Host",
           "port": "Port",
-          "sections": "Sections"
+          "sections": "Sections",
+          "monitor_only": "Monitor only"
         },
         "data_description": {
           "host": "IP address or host name of the switcher.",
-          "port": "ATEM control port. Only change this when a proxy sits in between."
+          "port": "ATEM control port. Only change this when a proxy sits in between.",
+          "monitor_only": "Show everything the switcher does, but never control it: controls become read-only sensors and actions are refused."
         },
         "description": "Change the address or the sections. The integration reloads after saving."
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras to control. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets iris, focus, zoom, gain, white balance, tint, shutter, detail and auto focus/iris/white balance. Shading adds lift, gamma, gain and offset, contrast, hue and saturation per camera; the red, green and blue controls start disabled.",
+        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its iris, with focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action.",
         "data": {
-          "cameras": "Cameras",
-          "shading": "Shading (color correction)"
+          "cameras": "Cameras"
         }
       }
     },
@@ -69,15 +74,18 @@
         "title": "Sections",
         "description": "Choose which parts of the switcher get entities. The integration reloads after saving.",
         "data": {
-          "sections": "Sections"
+          "sections": "Sections",
+          "monitor_only": "Monitor only"
+        },
+        "data_description": {
+          "monitor_only": "Show everything the switcher does, but never control it: controls become read-only sensors and actions are refused."
         }
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras to control. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets iris, focus, zoom, gain, white balance, tint, shutter, detail and auto focus/iris/white balance. Shading adds lift, gamma, gain and offset, contrast, hue and saturation per camera; the red, green and blue controls start disabled.",
+        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its iris, with focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action.",
         "data": {
-          "cameras": "Cameras",
-          "shading": "Shading (color correction)"
+          "cameras": "Cameras"
         }
       }
     },
@@ -92,6 +100,22 @@
         "media": "Media (stills and clips loaded in the media players)",
         "audio": "Audio (on/off and audio follow video per input, classic and Fairlight)",
         "camera": "Camera (iris, focus, white balance, shading … per chosen camera)"
+      }
+    },
+    "camera_detail": {
+      "options": {
+        "off": "Off",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      }
+    },
+    "camera_action": {
+      "options": {
+        "auto_focus": "Auto focus",
+        "auto_iris": "Auto iris",
+        "auto_white_balance": "Auto white balance",
+        "reset_shading": "Reset shading"
       }
     }
   },
@@ -113,6 +137,22 @@
           "stopping": "Stopping",
           "unknown": "Unknown"
         }
+      },
+      "audio_mix": {
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "afv": "AFV"
+        }
+      },
+      "transition_style": {
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger"
+        }
       }
     },
     "select": {
@@ -121,14 +161,6 @@
           "off": "Off",
           "on": "On",
           "afv": "AFV"
-        }
-      },
-      "camera_detail": {
-        "state": {
-          "off": "Off",
-          "low": "Low",
-          "medium": "Medium",
-          "high": "High"
         }
       },
       "transition_style": {
@@ -148,6 +180,261 @@
     },
     "not_connected": {
       "message": "The ATEM at {host} is not connected."
+    },
+    "monitor_only": {
+      "message": "This switcher is set to monitor only: Home Assistant does not control it."
+    },
+    "monitor_only_action": {
+      "message": "{entity_id} belongs to a switcher set to monitor only."
+    },
+    "not_supported": {
+      "message": "Not possible: {what}."
+    },
+    "wrong_target": {
+      "message": "{entity_id} cannot be used with the {action} action."
+    },
+    "not_loaded": {
+      "message": "The switcher of {entity_id} is not loaded."
+    },
+    "no_target": {
+      "message": "Choose the entity for the {action} action."
+    },
+    "nothing_to_set": {
+      "message": "Give at least one value for the {action} action."
+    }
+  },
+  "services": {
+    "set_audio": {
+      "name": "Set audio",
+      "description": "Set fader, pan, gain, EQ or make-up gain of an audio strip. Only the values you give change; the classic audio mixer only has fader and pan.",
+      "fields": {
+        "fader": {
+          "name": "Fader",
+          "description": "Fader level in dB."
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "-100 % left to +100 % right."
+        },
+        "gain": {
+          "name": "Gain",
+          "description": "Input gain in dB (Fairlight)."
+        },
+        "eq": {
+          "name": "EQ",
+          "description": "EQ on or off (Fairlight)."
+        },
+        "eq_gain": {
+          "name": "EQ gain",
+          "description": "EQ output gain in dB (Fairlight)."
+        },
+        "makeup_gain": {
+          "name": "Make-up gain",
+          "description": "Dynamics make-up gain in dB (Fairlight)."
+        }
+      }
+    },
+    "set_compressor": {
+      "name": "Set compressor",
+      "description": "Compressor of a Fairlight audio strip. Only the values you give change.",
+      "fields": {
+        "enabled": {
+          "name": "On",
+          "description": "Compressor on or off."
+        },
+        "threshold": {
+          "name": "Threshold",
+          "description": "In dB."
+        },
+        "ratio": {
+          "name": "Ratio",
+          "description": "For example 2 for 2:1."
+        },
+        "attack": {
+          "name": "Attack",
+          "description": "In ms."
+        },
+        "hold": {
+          "name": "Hold",
+          "description": "In ms."
+        },
+        "release": {
+          "name": "Release",
+          "description": "In ms."
+        }
+      }
+    },
+    "set_limiter": {
+      "name": "Set limiter",
+      "description": "Limiter of a Fairlight audio strip. Only the values you give change.",
+      "fields": {
+        "enabled": {
+          "name": "On",
+          "description": "Limiter on or off."
+        },
+        "threshold": {
+          "name": "Threshold",
+          "description": "In dB."
+        },
+        "attack": {
+          "name": "Attack",
+          "description": "In ms."
+        },
+        "hold": {
+          "name": "Hold",
+          "description": "In ms."
+        },
+        "release": {
+          "name": "Release",
+          "description": "In ms."
+        }
+      }
+    },
+    "set_camera": {
+      "name": "Set camera",
+      "description": "Set camera control values and shading of a camera. Only the values you give change.",
+      "fields": {
+        "iris": {
+          "name": "Iris",
+          "description": "Iris opening, 0–100 %."
+        },
+        "focus": {
+          "name": "Focus",
+          "description": "Focus position, 0–100 %."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "Zoom position, 0–100 % (lenses that support it)."
+        },
+        "gain": {
+          "name": "Gain",
+          "description": "Camera gain in dB."
+        },
+        "white_balance": {
+          "name": "White balance",
+          "description": "Color temperature in kelvin."
+        },
+        "tint": {
+          "name": "Tint",
+          "description": "Tint, -50 to 50."
+        },
+        "shutter": {
+          "name": "Shutter speed (1/x)",
+          "description": "For example 50 for 1/50 s."
+        },
+        "lift_r": {
+          "name": "Lift R",
+          "description": "Shading: lift red."
+        },
+        "lift_g": {
+          "name": "Lift G",
+          "description": "Shading: lift green."
+        },
+        "lift_b": {
+          "name": "Lift B",
+          "description": "Shading: lift blue."
+        },
+        "lift_y": {
+          "name": "Lift Y",
+          "description": "Shading: lift luma."
+        },
+        "gamma_r": {
+          "name": "Gamma R",
+          "description": "Shading: gamma red."
+        },
+        "gamma_g": {
+          "name": "Gamma G",
+          "description": "Shading: gamma green."
+        },
+        "gamma_b": {
+          "name": "Gamma B",
+          "description": "Shading: gamma blue."
+        },
+        "gamma_y": {
+          "name": "Gamma Y",
+          "description": "Shading: gamma luma."
+        },
+        "gain_r": {
+          "name": "Gain R",
+          "description": "Shading: gain red."
+        },
+        "gain_g": {
+          "name": "Gain G",
+          "description": "Shading: gain green."
+        },
+        "gain_b": {
+          "name": "Gain B",
+          "description": "Shading: gain blue."
+        },
+        "gain_y": {
+          "name": "Gain Y",
+          "description": "Shading: gain luma."
+        },
+        "offset_r": {
+          "name": "Offset R",
+          "description": "Shading: offset red."
+        },
+        "offset_g": {
+          "name": "Offset G",
+          "description": "Shading: offset green."
+        },
+        "offset_b": {
+          "name": "Offset B",
+          "description": "Shading: offset blue."
+        },
+        "offset_y": {
+          "name": "Offset Y",
+          "description": "Shading: offset luma."
+        },
+        "contrast": {
+          "name": "Contrast",
+          "description": "Contrast in %, 100 is neutral."
+        },
+        "pivot": {
+          "name": "Contrast pivot",
+          "description": "Contrast pivot in %."
+        },
+        "luma_mix": {
+          "name": "Luma mix",
+          "description": "Luma mix in %."
+        },
+        "hue": {
+          "name": "Hue",
+          "description": "Hue rotation in degrees."
+        },
+        "saturation": {
+          "name": "Saturation",
+          "description": "Saturation in %, 100 is neutral."
+        },
+        "detail": {
+          "name": "Detail",
+          "description": "Sharpening."
+        }
+      }
+    },
+    "camera_action": {
+      "name": "Camera action",
+      "description": "Auto focus, auto iris, auto white balance or reset shading.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "What the camera should do."
+        }
+      }
+    },
+    "set_rates": {
+      "name": "Set rates",
+      "description": "Rate of the selected transition style and/or the fade to black rate of an M/E, in frames. Target its transition style or fade to black entity.",
+      "fields": {
+        "transition_rate": {
+          "name": "Transition rate",
+          "description": "Frames, for mix, dip, wipe or DVE."
+        },
+        "fade_to_black_rate": {
+          "name": "Fade to black rate",
+          "description": "Frames."
+        }
+      }
     }
   }
 }

@@ -10,17 +10,19 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
 from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, TRANSITION_STYLES, commands
-from .atem.state import CAMERA_INT8
-from .camera import DETAIL_KEY, DETAIL_OPTIONS, DETAIL_PARAMETER
-from .const import SECTION_AUDIO, SECTION_CAMERA, SECTION_MEDIA, SECTION_SWITCHING
-from .entity import AtemEntity, camera_label, number
+from .const import DOMAIN, SECTION_AUDIO, SECTION_MEDIA, SECTION_SWITCHING
+from .entity import AtemEntity, number, rate_duration
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
+
+# Styles with a settable rate: mix, dip, wipe, DVE (a stinger runs its clip).
+_RATE_STYLES = (0, 1, 2, 3)
 
 
 async def async_setup_entry(
@@ -28,8 +30,14 @@ async def async_setup_entry(
     entry: AtemConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create the source selects."""
+    """Create the selects (as sensors in monitor-only mode)."""
     hub = entry.runtime_data
+    if not hub.monitor_only:
+        async_add_entities(build_entities(hub))
+
+
+def build_entities(hub: AtemHub) -> list[SelectEntity]:
+    """The selects of this switcher (also used in monitor-only mode)."""
     caps = hub.caps
     entities: list[SelectEntity] = []
     if SECTION_SWITCHING in hub.sections:
@@ -47,8 +55,7 @@ async def async_setup_entry(
         entities.extend(AudioMixSelect(hub, channel) for channel in caps.audio)
     if SECTION_MEDIA in hub.sections:
         entities.extend(MediaPlayerSelect(hub, player) for player in range(caps.media_players))
-    entities.extend(CameraDetailSelect(hub, camera) for camera in hub.cameras)
-    async_add_entities(entities)
+    return entities
 
 
 class AtemSourceSelect(AtemEntity, SelectEntity):
@@ -166,7 +173,7 @@ class AudioMixSelect(AtemEntity, SelectEntity):
     _attr_translation_key = "audio_mix"
 
     def __init__(self, hub: AtemHub, channel: dict[str, Any]) -> None:
-        super().__init__(hub, channel["key"], f"Audio {channel['label']}")
+        super().__init__(hub, channel["key"], f"Audio {channel['label']} AFV")
         self._kind = channel["kind"]
         self._index = channel["index"]
         self._source = channel["source"]
@@ -245,37 +252,6 @@ class MediaPlayerSelect(AtemEntity, SelectEntity):
             await self.hub.async_send(commands.media_player_clip(self._player, index))
 
 
-class CameraDetailSelect(AtemEntity, SelectEntity):
-    """Detail (sharpening) of a camera: off, low, medium or high."""
-
-    _section = SECTION_CAMERA
-
-    _attr_icon = "mdi:image-filter-hdr"
-    _attr_options = list(DETAIL_OPTIONS)
-    _attr_translation_key = "camera_detail"
-
-    def __init__(self, hub: AtemHub, camera: int) -> None:
-        super().__init__(hub, f"camera{camera}_{DETAIL_KEY}", f"{camera_label(hub, camera)} Detail")
-        self._camera = camera
-        self._listen = (("camera", camera),)
-
-    @property
-    def current_option(self) -> str | None:
-        """The detail level the switcher last saw."""
-        values = self.hub.client.state.cameras.get(self._camera, {}).get(DETAIL_PARAMETER)
-        if not values:
-            return None
-        return next((name for name, code in DETAIL_OPTIONS.items() if code == values[0]), None)
-
-    async def async_select_option(self, option: str) -> None:
-        """Set the detail level."""
-        await self.hub.async_send(
-            commands.camera_control(
-                self._camera, *DETAIL_PARAMETER, CAMERA_INT8, (DETAIL_OPTIONS[option],)
-            )
-        )
-
-
 class TransitionStyleSelect(AtemEntity, SelectEntity):
     """Transition style of an M/E: the styles this switcher has (mix, dip, wipe, DVE, stinger)."""
 
@@ -288,8 +264,9 @@ class TransitionStyleSelect(AtemEntity, SelectEntity):
         # New key: the sensor of earlier versions is removed, not reused.
         super().__init__(hub, f"me{me + 1}_style", f"ME{me + 1} Transition style")
         self._me = me
-        self._listen = (("transition", me),)
+        self._listen = (("transition", me), ("video_mode",))
         self._attr_options = [TRANSITION_STYLES[style] for style in hub.caps.transition_styles]
+        hub.anchors[self.unique_id] = self
 
     @property
     def current_option(self) -> str | None:
@@ -297,6 +274,42 @@ class TransitionStyleSelect(AtemEntity, SelectEntity):
         style = self.hub.client.state.transition_style.get(self._me)
         name = None if style is None else TRANSITION_STYLES.get(style)
         return name if name in self.options else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Rate of the selected style (frames and seconds:frames), and what Cut/Auto take."""
+        state = self.hub.client.state
+        style = state.transition_style.get(self._me)
+        rate = state.transition_rates.get((self._me, style)) if style in _RATE_STYLES else None
+        selection = state.transition_selection.get(self._me)
+        next_transition = None
+        if selection is not None:
+            parts = ["Background"] if selection & 1 else []
+            parts += [f"Key {bit}" for bit in range(1, 8) if selection & (1 << bit)]
+            next_transition = " + ".join(parts) or "None"
+        return {
+            "rate": rate,
+            "duration": rate_duration(rate, state.video_mode),
+            "next_transition": next_transition,
+        }
+
+    async def async_set_rates(
+        self, *, transition_rate: int | None = None, fade_to_black_rate: int | None = None
+    ) -> None:
+        """Action set_rates: the rate of the selected style and/or the fade to black rate."""
+        to_send = []
+        if transition_rate is not None:
+            style = self.hub.client.state.transition_style.get(self._me)
+            if style not in _RATE_STYLES:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="not_supported",
+                    translation_placeholders={"what": "a rate for this transition style"},
+                )
+            to_send.append(commands.transition_rate(self._me, style, transition_rate))
+        if fade_to_black_rate is not None:
+            to_send.append(commands.fade_to_black_rate(self._me, fade_to_black_rate))
+        await self.hub.async_send(*to_send)
 
     async def async_select_option(self, option: str) -> None:
         """Select the style (Cut and Auto then use it)."""

@@ -20,9 +20,13 @@
       },
       "sections": {
         "title": "Onderdelen",
-        "description": "Kies voor welke onderdelen van de mixer entities komen. Media, audio en camera staan standaard uit, zodat een grote mixer Home Assistant niet overspoelt. Verbinding, model, IP-adres, voedingen, videoformaat, mixermeldingen en on air/opnemen met hun status en de streambitrate zijn er altijd. Je kunt dit later aanpassen via Configureren of Opnieuw configureren.",
+        "description": "Kies voor welke onderdelen van de mixer entities komen. Media, audio en camera staan standaard uit, zodat een grote mixer Home Assistant niet overspoelt. Verbinding, model, IP-adres, voedingen, videoformaat, mixermeldingen, inputs on air en on air/opnemen met hun status zijn er altijd. Je kunt dit later aanpassen via Configureren of Opnieuw configureren.",
         "data": {
-          "sections": "Onderdelen"
+          "sections": "Onderdelen",
+          "monitor_only": "Alleen meekijken"
+        },
+        "data_description": {
+          "monitor_only": "Laat alles zien wat de mixer doet, maar bedien hem nooit: bedieningen worden alleen-lezen sensors en acties worden geweigerd."
         }
       },
       "reconfigure": {
@@ -30,20 +34,21 @@
         "data": {
           "host": "Host",
           "port": "Poort",
-          "sections": "Secties"
+          "sections": "Secties",
+          "monitor_only": "Alleen meekijken"
         },
         "data_description": {
           "host": "IP-adres of hostnaam van de mixer.",
-          "port": "ATEM-besturingspoort. Alleen wijzigen als er een proxy tussen zit."
+          "port": "ATEM-besturingspoort. Alleen wijzigen als er een proxy tussen zit.",
+          "monitor_only": "Laat alles zien wat de mixer doet, maar bedien hem nooit: bedieningen worden alleen-lezen sensors en acties worden geweigerd."
         },
         "description": "Wijzig het adres of de secties. De integratie herlaadt na het opslaan."
       },
       "cameras": {
         "title": "Camera's",
-        "description": "Kies de camera's die je wilt bedienen. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt iris, focus, zoom, gain, witbalans, tint, sluiter, detail en automatische focus/iris/witbalans. Shading voegt per camera lift, gamma, gain en offset, contrast, hue en saturatie toe; de rood-, groen- en blauwregelaars staan eerst uit.",
+        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de iris, met focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen.",
         "data": {
-          "cameras": "Camera's",
-          "shading": "Shading (kleurcorrectie)"
+          "cameras": "Camera's"
         }
       }
     },
@@ -69,15 +74,18 @@
         "title": "Onderdelen",
         "description": "Kies voor welke onderdelen van de mixer entities komen. De integratie herlaadt na opslaan.",
         "data": {
-          "sections": "Onderdelen"
+          "sections": "Onderdelen",
+          "monitor_only": "Alleen meekijken"
+        },
+        "data_description": {
+          "monitor_only": "Laat alles zien wat de mixer doet, maar bedien hem nooit: bedieningen worden alleen-lezen sensors en acties worden geweigerd."
         }
       },
       "cameras": {
         "title": "Camera's",
-        "description": "Kies de camera's die je wilt bedienen. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt iris, focus, zoom, gain, witbalans, tint, sluiter, detail en automatische focus/iris/witbalans. Shading voegt per camera lift, gamma, gain en offset, contrast, hue en saturatie toe; de rood-, groen- en blauwregelaars staan eerst uit.",
+        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de iris, met focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen.",
         "data": {
-          "cameras": "Camera's",
-          "shading": "Shading (kleurcorrectie)"
+          "cameras": "Camera's"
         }
       }
     },
@@ -92,6 +100,22 @@
         "media": "Media (stills en clips in de mediaspelers)",
         "audio": "Audio (aan/uit en audio follow video per ingang, klassiek en Fairlight)",
         "camera": "Camera (iris, focus, witbalans, shading … per gekozen camera)"
+      }
+    },
+    "camera_detail": {
+      "options": {
+        "off": "Uit",
+        "low": "Laag",
+        "medium": "Middel",
+        "high": "Hoog"
+      }
+    },
+    "camera_action": {
+      "options": {
+        "auto_focus": "Auto focus",
+        "auto_iris": "Auto iris",
+        "auto_white_balance": "Auto witbalans",
+        "reset_shading": "Shading resetten"
       }
     }
   },
@@ -113,6 +137,22 @@
           "stopping": "Stoppen",
           "unknown": "Onbekend"
         }
+      },
+      "audio_mix": {
+        "state": {
+          "off": "Uit",
+          "on": "Aan",
+          "afv": "AFV"
+        }
+      },
+      "transition_style": {
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger"
+        }
       }
     },
     "select": {
@@ -121,14 +161,6 @@
           "off": "Uit",
           "on": "Aan",
           "afv": "AFV"
-        }
-      },
-      "camera_detail": {
-        "state": {
-          "off": "Uit",
-          "low": "Laag",
-          "medium": "Middel",
-          "high": "Hoog"
         }
       },
       "transition_style": {
@@ -148,6 +180,261 @@
     },
     "not_connected": {
       "message": "De ATEM op {host} is niet verbonden."
+    },
+    "monitor_only": {
+      "message": "Deze mixer staat op alleen meekijken: Home Assistant bedient hem niet."
+    },
+    "monitor_only_action": {
+      "message": "{entity_id} hoort bij een mixer die op alleen meekijken staat."
+    },
+    "not_supported": {
+      "message": "Niet mogelijk: {what}."
+    },
+    "wrong_target": {
+      "message": "{entity_id} past niet bij de actie {action}."
+    },
+    "not_loaded": {
+      "message": "De mixer van {entity_id} is niet geladen."
+    },
+    "no_target": {
+      "message": "Kies de entity voor de actie {action}."
+    },
+    "nothing_to_set": {
+      "message": "Geef minstens één waarde op voor de actie {action}."
+    }
+  },
+  "services": {
+    "set_audio": {
+      "name": "Audio instellen",
+      "description": "Fader, pan, gain, EQ of make-up gain van een audiostrip. Alleen de opgegeven waarden veranderen; de klassieke audiomixer heeft alleen fader en pan.",
+      "fields": {
+        "fader": {
+          "name": "Fader",
+          "description": "Faderniveau in dB."
+        },
+        "pan": {
+          "name": "Pan",
+          "description": "-100 % links tot +100 % rechts."
+        },
+        "gain": {
+          "name": "Gain",
+          "description": "Ingangsgain in dB (Fairlight)."
+        },
+        "eq": {
+          "name": "EQ",
+          "description": "EQ aan of uit (Fairlight)."
+        },
+        "eq_gain": {
+          "name": "EQ-gain",
+          "description": "Uitganggain van de EQ in dB (Fairlight)."
+        },
+        "makeup_gain": {
+          "name": "Make-up gain",
+          "description": "Make-up gain van de dynamiek in dB (Fairlight)."
+        }
+      }
+    },
+    "set_compressor": {
+      "name": "Compressor instellen",
+      "description": "Compressor van een Fairlight-audiostrip. Alleen de opgegeven waarden veranderen.",
+      "fields": {
+        "enabled": {
+          "name": "Aan",
+          "description": "Compressor aan of uit."
+        },
+        "threshold": {
+          "name": "Drempel",
+          "description": "In dB."
+        },
+        "ratio": {
+          "name": "Ratio",
+          "description": "Bijvoorbeeld 2 voor 2:1."
+        },
+        "attack": {
+          "name": "Attack",
+          "description": "In ms."
+        },
+        "hold": {
+          "name": "Hold",
+          "description": "In ms."
+        },
+        "release": {
+          "name": "Release",
+          "description": "In ms."
+        }
+      }
+    },
+    "set_limiter": {
+      "name": "Limiter instellen",
+      "description": "Limiter van een Fairlight-audiostrip. Alleen de opgegeven waarden veranderen.",
+      "fields": {
+        "enabled": {
+          "name": "Aan",
+          "description": "Limiter aan of uit."
+        },
+        "threshold": {
+          "name": "Drempel",
+          "description": "In dB."
+        },
+        "attack": {
+          "name": "Attack",
+          "description": "In ms."
+        },
+        "hold": {
+          "name": "Hold",
+          "description": "In ms."
+        },
+        "release": {
+          "name": "Release",
+          "description": "In ms."
+        }
+      }
+    },
+    "set_camera": {
+      "name": "Camera instellen",
+      "description": "Camerabesturing en shading van een camera. Alleen de opgegeven waarden veranderen.",
+      "fields": {
+        "iris": {
+          "name": "Iris",
+          "description": "Irisopening, 0–100 %."
+        },
+        "focus": {
+          "name": "Focus",
+          "description": "Focuspositie, 0–100 %."
+        },
+        "zoom": {
+          "name": "Zoom",
+          "description": "Zoompositie, 0–100 % (lenzen die dat ondersteunen)."
+        },
+        "gain": {
+          "name": "Gain",
+          "description": "Cameragain in dB."
+        },
+        "white_balance": {
+          "name": "Witbalans",
+          "description": "Kleurtemperatuur in kelvin."
+        },
+        "tint": {
+          "name": "Tint",
+          "description": "Tint, -50 tot 50."
+        },
+        "shutter": {
+          "name": "Sluitertijd (1/x)",
+          "description": "Bijvoorbeeld 50 voor 1/50 s."
+        },
+        "lift_r": {
+          "name": "Lift R",
+          "description": "Shading: lift rood."
+        },
+        "lift_g": {
+          "name": "Lift G",
+          "description": "Shading: lift groen."
+        },
+        "lift_b": {
+          "name": "Lift B",
+          "description": "Shading: lift blauw."
+        },
+        "lift_y": {
+          "name": "Lift Y",
+          "description": "Shading: lift luma."
+        },
+        "gamma_r": {
+          "name": "Gamma R",
+          "description": "Shading: gamma rood."
+        },
+        "gamma_g": {
+          "name": "Gamma G",
+          "description": "Shading: gamma groen."
+        },
+        "gamma_b": {
+          "name": "Gamma B",
+          "description": "Shading: gamma blauw."
+        },
+        "gamma_y": {
+          "name": "Gamma Y",
+          "description": "Shading: gamma luma."
+        },
+        "gain_r": {
+          "name": "Gain R",
+          "description": "Shading: gain rood."
+        },
+        "gain_g": {
+          "name": "Gain G",
+          "description": "Shading: gain groen."
+        },
+        "gain_b": {
+          "name": "Gain B",
+          "description": "Shading: gain blauw."
+        },
+        "gain_y": {
+          "name": "Gain Y",
+          "description": "Shading: gain luma."
+        },
+        "offset_r": {
+          "name": "Offset R",
+          "description": "Shading: offset rood."
+        },
+        "offset_g": {
+          "name": "Offset G",
+          "description": "Shading: offset groen."
+        },
+        "offset_b": {
+          "name": "Offset B",
+          "description": "Shading: offset blauw."
+        },
+        "offset_y": {
+          "name": "Offset Y",
+          "description": "Shading: offset luma."
+        },
+        "contrast": {
+          "name": "Contrast",
+          "description": "Contrast in %, 100 is neutraal."
+        },
+        "pivot": {
+          "name": "Contrastpivot",
+          "description": "Contrastpivot in %."
+        },
+        "luma_mix": {
+          "name": "Luma mix",
+          "description": "Luma mix in %."
+        },
+        "hue": {
+          "name": "Hue",
+          "description": "Kleurverschuiving in graden."
+        },
+        "saturation": {
+          "name": "Saturatie",
+          "description": "Saturatie in %, 100 is neutraal."
+        },
+        "detail": {
+          "name": "Detail",
+          "description": "Verscherping."
+        }
+      }
+    },
+    "camera_action": {
+      "name": "Camera-actie",
+      "description": "Auto focus, auto iris, auto witbalans of shading resetten.",
+      "fields": {
+        "action": {
+          "name": "Actie",
+          "description": "Wat de camera moet doen."
+        }
+      }
+    },
+    "set_rates": {
+      "name": "Overgangsduur instellen",
+      "description": "Duur van de gekozen overgangsstijl en/of de fade-to-black-duur van een ME, in frames. Kies de overgangsstijl- of fade-to-black-entity.",
+      "fields": {
+        "transition_rate": {
+          "name": "Overgangsduur",
+          "description": "Frames, voor mix, dip, wipe of DVE."
+        },
+        "fade_to_black_rate": {
+          "name": "Fade-to-black-duur",
+          "description": "Frames."
+        }
+      }
     }
   }
 }

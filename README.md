@@ -14,15 +14,17 @@
 [![Release](https://img.shields.io/github/v/release/Videobarista/blackmagic-atem-ha?sort=semver)](https://github.com/Videobarista/blackmagic-atem-ha/releases)
 
 **Run your ATEM from Home Assistant.** Switch program and preview, fire
-macros, go on air, start a recording, ride faders and shade cameras — from a
-dashboard, a phone, a wall tablet or an automation. The switcher pushes every
-change instantly, so Home Assistant always shows what the switcher really does,
-also when someone works on the panel or in ATEM Software Control.
+macros, go on air, start a recording, ride faders, set a compressor and shade
+cameras — from a dashboard, a phone, a wall tablet or an automation. The
+switcher pushes every change instantly, so Home Assistant always shows what the
+switcher really does, also when someone works on the panel or in ATEM Software
+Control.
 
-- 🎛️ **Switching, media, audio and camera control** in one device per switcher
-- ⚡ **Instant**: push updates, no polling, a 25 fps transition gives a handful of state changes, not hundreds
-- 🔍 **Finds your switchers** on the network; works with every model from what the switcher reports about itself
-- 🧩 **Only what you need**: sections and cameras are opt-in, so a big switcher does not flood Home Assistant
+- 🎛️ **Built like a technician thinks**: one entity per audio strip, one per camera, with everything else of it in attributes and actions — a big switcher stays tidy
+- 🔴 **Knows what is on air**: which inputs are on air (*2,5* during a mix), and per camera and audio strip whether it is live
+- 👀 **Monitor only**, if you want: see everything the switcher does, without Home Assistant ever controlling it
+- ⚡ **Instant**: push updates, no polling; a 25 fps transition gives a handful of state changes, not hundreds
+- 🔍 **Finds your switchers** on the network and builds itself from what each model reports
 - 💬 **Tells you why**: the switcher's remarks ("DVE unavailable", "Cannot record: disk not formatted") in one sensor and event, not in your log
 - 🔒 **Local only**: its own implementation of the ATEM protocol, no cloud, no SDK, no extra Python packages
 
@@ -30,48 +32,118 @@ also when someone works on the panel or in ATEM Software Control.
 
 | Section | Entities |
 |---|---|
-| **Always** | connection, model, IP address, video mode, power supplies, mixer message; on streaming/recording models: on air and record switches with status, stream bitrate, cache and *streaming since*, recording time left |
-| **Switching** <sub>(on by default)</sub> | program/preview per M/E, cut, auto, fade to black, transition style and rates, upstream and downstream keyers, aux outputs, multiview windows, macros |
+| **Always** | connection, model, IP address, video mode, power supplies, mixer message, **inputs on air**; on streaming/recording models: on air and record switches with status, stream bitrate, cache and *streaming since*, recording time left |
+| **Switching** <sub>(on by default)</sub> | program/preview per M/E, cut, auto, fade to black, transition style (with its rate), upstream and downstream keyers, aux outputs, multiview windows, macros |
 | **Media** <sub>(opt-in)</sub> | still or clip per media player |
-| **Audio** <sub>(opt-in)</sub> | on/off/AFV, fader and pan per channel; Fairlight also input gain, delay, EQ, compressor and limiter |
-| **Camera** <sub>(opt-in, per camera)</sub> | iris, focus, zoom, gain, white balance, tint, shutter, detail, auto focus/iris/white balance; optional shading (lift, gamma, gain, offset, contrast, hue, saturation) |
+| **Audio** <sub>(opt-in)</sub> | per channel: a **strip** (fader, with pan, gain, EQ, compressor and limiter as attributes) and its **AFV** select (off, on, audio follow video) |
+| **Camera** <sub>(opt-in, per camera)</sub> | per camera: one entity (iris, with focus, zoom, gain, white balance, shutter, detail and full shading as attributes) |
 
-Entity names start with their section (*Switching ME1 Program*, *Audio Mic 1 Fader*,
-*Camera 1 Iris*), so each section stays together on the device page.
+Names start with their section (*Switching ME1 Program*, *Audio Mic 1*, *Camera 1*),
+so each section stays together on the device page. Everything that has no
+entity of its own is set with an [action](#actions).
 
 <details>
-<summary><b>All entities in detail</b></summary>
+<summary><b>All entities and attributes in detail</b></summary>
 
 <sub>
 
 **Always**
 - **Connection** (binary sensor): off when the switcher is unreachable. **Model**, **Video mode**, **IP address** (with port and unique id; the unique id is also the device's serial number) and **Power supply** (one per input; two on dual-supply models).
+- **Inputs on air** (sensor): the sources on air from the switcher's own tally, for example `2` or `2,5` during a mix or with a keyer on air. External inputs by number, other sources (media players, colors) by short name. Attributes: `names`, `preview`, `preview_names`.
 - **Mixer message** (sensor): see [Mixer messages](#mixer-messages). Shows *Ready* after start-up and after reconnecting.
 - **On air (streaming)** (switch) with the stream settings stored in the switcher; **Streaming** (idle, connecting, streaming, stopping); **Stream bitrate** (Mbit/s) and **Stream cache used** (%) while streaming; **Streaming since** (timestamp, shown as the running duration).
 - **Record** (switch); **Recording** (idle, recording, stopping, with disk status and disks as attributes); **Recording time left** (minutes).
 
 **Switching**
-- **ME*n* Program** / **Preview** (selects): only the sources this M/E accepts.
-- **AUX *nn*** (selects): one per output, each listing only the sources allowed there.
-- **ME*n* Cut** / **Auto** (buttons), **Fade to black** (switch), **Key *k*** and **DSK *k*** (switches).
-- **ME*n* Transition style** (select): mix, dip, wipe, and DVE/stinger on models that have them. **Transition rate** and **Fade to black rate** (numbers, frames, with the duration as `seconds:frames`).
-- **ME*n* In transition** (binary sensor), **Next transition** (sensor).
+- **ME*n* Program** / **Preview** (selects): only the sources this M/E accepts. **AUX *nn*** (selects): one per output, each listing only the sources allowed there.
+- **ME*n* Cut** / **Auto** (buttons), **Key *k*** and **DSK *k*** (switches).
+- **ME*n* Transition style** (select): mix, dip, wipe, and DVE/stinger on models that have them. Attributes: `rate` (frames), `duration` (`seconds:frames`), `next_transition`.
+- **ME*n* Fade to black** (switch), attributes `rate` and `duration`. **ME*n* In transition** (binary sensor).
 - **Macro *nnn* *name*** (buttons, following renames; new macros appear without a restart), **Stop macro**, **Macro running**.
 - **Multiview *m* Window *nn*** (selects, disabled by default).
 
 **Media**: **Media player *n*** (select): the still or clip it holds.
 
-**Audio**
-- **Audio *input*** (select): off, on or AFV; inputs that cannot follow video only offer off and on. Dual mono gets L and R.
-- **Fader** (dB) and **Pan** (−100 % left … +100 % right).
-- Fairlight only: **Gain** (dB), **Delay** (frames, on inputs that have one), **EQ**, **Compressor** and **Limiter** (switches). Audio meters are not available.
+**Audio**, per channel (dual mono gets L and R)
+- **Audio *input*** (number, the strip): the fader in dB. Attributes: `on_air` (mixed into the program audio, from the switcher's audio tally), `pan` (−100 % left … +100 % right); Fairlight also `gain`, `eq`, `eq_gain`, `makeup_gain`, `compressor` with `compressor_threshold`, `_ratio`, `_attack`, `_hold`, `_release`, and `limiter` with `limiter_threshold`, `_attack`, `_hold`, `_release`.
+- **Audio *input* AFV** (select): off, on or AFV; inputs that cannot follow video only offer off and on.
+- The classic audio mixer has no gain, EQ or dynamics. Audio meters and input delay are not available.
 
 **Camera** — the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models); camera *n* is the camera on input *n*. That link is one-way, so you choose the cameras yourself. The switcher echoes every value, so the entities follow panels and ATEM Software Control too; a value nobody set since start-up shows as unknown.
-- **Iris**, **Focus**, **Zoom** (%), **Gain** (dB), **White balance** (K), **Tint**, **Shutter speed (1/x)**, **Detail** (select), **Auto focus**, **Auto iris**, **Auto white balance** (buttons).
-- With **shading**: **Lift**, **Gamma**, **Gain**, **Offset** for Y, R, G, B (R/G/B disabled by default), **Contrast**, **Hue**, **Saturation**, **Contrast pivot** and **Luma mix** (disabled by default), **Reset shading**.
+- **Camera *n*** (number): the iris in %. Attributes: `on_air` and `preview` (tally of its input), `focus`, `zoom`, `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`.
+
+Detail attributes are kept out of the recorder; `on_air` and `preview` are recorded.
 
 </sub>
 </details>
+
+## Intended use: tiles
+
+Each strip and camera is meant to become one tile on a dashboard, the way a
+technician sees it. The main control works in a standard tile today; more
+tile features (pan, dynamics, white balance, shading) are planned.
+
+```yaml
+# An audio strip: fader slider, with the AFV choice next to it
+type: grid
+columns: 2
+cards:
+  - type: tile
+    entity: number.studio_atem_audio_mic_1
+    features:
+      - type: numeric-input
+        style: slider
+  - type: tile
+    entity: select.studio_atem_audio_mic_1_afv
+    features:
+      - type: select-options
+```
+
+```yaml
+# A camera: iris slider; tally, white balance and focus in its attributes
+type: tile
+entity: number.studio_atem_camera_1
+features:
+  - type: numeric-input
+    style: slider
+```
+
+```yaml
+# What is on air, at a glance
+type: tile
+entity: sensor.studio_atem_inputs_on_air
+```
+
+## Actions
+
+| Action | Target | Sets |
+|---|---|---|
+| `blackmagic_atem.set_audio` | audio strip | fader, pan, gain, EQ on/off, EQ gain, make-up gain |
+| `blackmagic_atem.set_compressor` | audio strip (Fairlight) | on/off, threshold, ratio, attack, hold, release |
+| `blackmagic_atem.set_limiter` | audio strip (Fairlight) | on/off, threshold, attack, hold, release |
+| `blackmagic_atem.set_camera` | camera | iris, focus, zoom, gain, white balance, tint, shutter, detail, all shading values |
+| `blackmagic_atem.camera_action` | camera | auto focus, auto iris, auto white balance, reset shading |
+| `blackmagic_atem.set_rates` | transition style or fade to black | transition rate, fade to black rate (frames) |
+
+Only the values you give change. For example:
+
+```yaml
+action: blackmagic_atem.set_compressor
+target:
+  entity_id: number.studio_atem_audio_mic_1
+data:
+  enabled: true
+  threshold: -20
+  ratio: 4
+```
+
+## Monitor only
+
+Turn on **Monitor only** when adding the switcher (or later under *Configure*)
+to watch a switcher without being able to touch it: every select, number and
+switch becomes a read-only sensor with the same attributes, buttons are left
+out, and the actions refuse. Handy for a status screen, tally lights or
+logging, next to an operator who works on the panel.
 
 ## Tested on
 
@@ -89,17 +161,16 @@ Entity names start with their section (*Switching ME1 Program*, *Audio Mic 1 Fad
 1. Click the button, or in HACS: three dots → *Custom repositories* → this repository's URL, category **Integration**.
 2. Install **Blackmagic ATEM** and restart Home Assistant.
 3. Your switcher shows up under Settings → Devices & Services as discovered, or add it by hand with its IP address.
-4. Choose the **sections** (and, with Camera, the cameras and shading). Change them any time under *Configure* or *Reconfigure*.
+4. Choose the **sections**, and whether to use **monitor only**; with Camera, choose the cameras. Change it any time under *Configure* or *Reconfigure*.
 
 <sub>Requires Home Assistant 2025.8 or newer, the switcher reachable on UDP port 9910, and one free client slot on the switcher (ATEMs accept a limited number of connections from panels, ATEM Software Control and this integration). Manual install: copy `custom_components/blackmagic_atem` to `config/custom_components/` and restart.</sub>
 
 ## Keeping the database small
 
-A big switcher with every section and camera can have hundreds of entities. The
-recorder only stores a change, so controls nobody touches cost almost nothing,
-and disabled entities are not stored at all. To keep a whole section out of
-the history, exclude it in `configuration.yaml` (the section is part of every
-entity id; replace `studio_atem` with the name of your switcher):
+The detail attributes of strips and cameras are already kept out of the
+recorder, and the recorder only stores a change. To keep a whole section out of
+the history anyway, exclude it in `configuration.yaml` (the section is part of
+every entity id; replace `studio_atem` with the name of your switcher):
 
 ```yaml
 recorder:
@@ -151,6 +222,7 @@ cards:
       - select.atem_mini_extreme_switching_me1_program
       - select.atem_mini_extreme_switching_me1_preview
       - select.atem_mini_extreme_switching_me1_transition_style
+      - sensor.atem_mini_extreme_inputs_on_air
       - switch.atem_mini_extreme_switching_me1_fade_to_black
   - type: horizontal-stack
     cards:
@@ -199,6 +271,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 </sub>
 </details>
 
+<a id="local-only"></a><a id="quality-scale"></a>
 <details>
 <summary><b>Local only and quality scale</b></summary>
 

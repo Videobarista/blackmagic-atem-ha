@@ -188,6 +188,8 @@ class FairlightSource:
     eq_enabled: bool = False
     balance: int = 0  # -10000 (left) .. 10000 (right)
     fader: int = 0  # dB * 100
+    eq_gain: int = 0  # dB * 100
+    makeup_gain: int = 0  # dB * 100
 
 
 @dataclass
@@ -240,8 +242,16 @@ class AtemState:
     recording_disks: dict[int, RecordingDisk] = field(default_factory=dict)
     stream_bitrate: int | None = None
     stream_duration: int | None = None  # seconds (SRST)
-    # Fairlight dynamics per (input, source): {"compressor": bool, "limiter": bool}.
-    fairlight_dynamics: dict[tuple[int, int], dict[str, bool]] = field(default_factory=dict)
+    # Fairlight dynamics per (input, source): {"compressor": {...}, "limiter": {...}};
+    # levels and times are raw (dB * 100, ms * 100, ratio * 100).
+    fairlight_dynamics: dict[tuple[int, int], dict[str, dict[str, int | bool]]] = field(
+        default_factory=dict
+    )
+    # Tally: source id -> bit 0 program, bit 1 preview (TlSr).
+    tally: dict[int, int] = field(default_factory=dict)
+    # Audio tally: is the channel mixed into the program audio (AMTl / FMTl).
+    classic_audio_tally: dict[int, bool] = field(default_factory=dict)
+    fairlight_audio_tally: dict[tuple[int, int], bool] = field(default_factory=dict)
     stream_cache: int | None = None
     # Camera control values: camera id -> (category, parameter) -> values.
     cameras: dict[int, dict[tuple[int, int], tuple[int, ...]]] = field(default_factory=dict)
@@ -714,6 +724,8 @@ def _fasp(state: AtemState, data: bytes) -> set[ChangeKey]:
         delay=data[17],
         gain=struct.unpack_from(">i", data, 20)[0],
         eq_enabled=data[29] == 1,
+        eq_gain=struct.unpack_from(">i", data, 32)[0],
+        makeup_gain=struct.unpack_from(">i", data, 36)[0],
         balance=struct.unpack_from(">h", data, 40)[0],
         fader=struct.unpack_from(">i", data, 44)[0],
     )
@@ -724,18 +736,78 @@ def _fasp(state: AtemState, data: bytes) -> set[ChangeKey]:
     return set() if old == item else {("audio", index, source)}
 
 
-def _dynamics(kind: str, name: str) -> Callable[[AtemState, bytes], set[ChangeKey]]:
-    # AICP (compressor), AILP (limiter): input 0, source 8, enabled 16.
+def _compressor(data: bytes) -> dict[str, int | bool]:
+    # AICP: enabled 16, threshold 20, ratio 24 (16 bit), attack 28, hold 32, release 36.
+    _need(data, 40, "AICP")
+    threshold, ratio, attack, hold, release = struct.unpack_from(">ih2xiii", data, 20)
+    return {"enabled": data[16] == 1, "threshold": threshold, "ratio": ratio,
+            "attack": attack, "hold": hold, "release": release}  # fmt: skip
+
+
+def _limiter(data: bytes) -> dict[str, int | bool]:
+    # AILP: enabled 16, threshold 20, attack 24, hold 28, release 32.
+    _need(data, 36, "AILP")
+    threshold, attack, hold, release = struct.unpack_from(">iiii", data, 20)
+    return {"enabled": data[16] == 1, "threshold": threshold, "attack": attack,
+            "hold": hold, "release": release}  # fmt: skip
+
+
+def _dynamics(
+    kind: str, decode: Callable[[bytes], dict[str, int | bool]]
+) -> Callable[[AtemState, bytes], set[ChangeKey]]:
+    # AICP (compressor), AILP (limiter): input 0, source 8, then the settings.
     def handler(state: AtemState, data: bytes) -> set[ChangeKey]:
-        _need(data, 17, name)
+        values = decode(data)
         key = (_u16(data, 0), struct.unpack_from(">q", data, 8)[0])
         if key not in state.fairlight_dynamics:
             if len(state.fairlight_dynamics) >= MAX_AUDIO_SOURCES:
                 return set()
             state.fairlight_dynamics[key] = {}
-        return AtemState._set(state.fairlight_dynamics[key], kind, data[16] == 1, ("audio", *key))
+        return AtemState._set(state.fairlight_dynamics[key], kind, values, ("audio", *key))
 
     return handler
+
+
+def _tlsr(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # Tally by source: count, then per source its id and flags (program 1, preview 2).
+    _need(data, 2, "TlSr")
+    count = min(_u16(data, 0), MAX_SOURCES, (len(data) - 2) // 3)
+    tally = {}
+    for i in range(count):
+        flags = data[4 + i * 3] & 0x03
+        if flags:
+            tally[_u16(data, 2 + i * 3)] = flags
+    if tally == state.tally:
+        return set()
+    state.tally = tally
+    return {("tally",)}
+
+
+def _amtl(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # Classic audio tally: count, then per input its index and "mixed in".
+    _need(data, 2, "AMTl")
+    count = min(_u16(data, 0), MAX_AUDIO_INPUTS, (len(data) - 2) // 3)
+    tally = {_u16(data, 2 + i * 3): data[4 + i * 3] == 1 for i in range(count)}
+    if tally == state.classic_audio_tally:
+        return set()
+    state.classic_audio_tally = tally
+    return {("audio_tally",)}
+
+
+def _fmtl(state: AtemState, data: bytes) -> set[ChangeKey]:
+    # Fairlight tally: count, 6 bytes padding, then per source 11 bytes:
+    # source (64 bit), input index, "mixed in". Checked on a Mini Extreme.
+    _need(data, 2, "FMTl")
+    count = min(_u16(data, 0), MAX_AUDIO_SOURCES, max(0, (len(data) - 8) // 11))
+    tally = {}
+    for i in range(count):
+        offset = 8 + i * 11
+        source = struct.unpack_from(">q", data, offset)[0]
+        tally[(_u16(data, offset + 8), source)] = data[offset + 10] == 1
+    if tally == state.fairlight_audio_tally:
+        return set()
+    state.fairlight_audio_tally = tally
+    return {("audio_tally",)}
 
 
 def _srst(state: AtemState, data: bytes) -> set[ChangeKey]:
@@ -893,8 +965,11 @@ _HANDLERS: dict[str, Callable[[AtemState, bytes], set[ChangeKey]]] = {
     "FAIP": _faip,
     "FASP": _fasp,
     "FASD": _fasd,
-    "AICP": _dynamics("compressor", "AICP"),
-    "AILP": _dynamics("limiter", "AILP"),
+    "AICP": _dynamics("compressor", _compressor),
+    "AILP": _dynamics("limiter", _limiter),
+    "TlSr": _tlsr,
+    "AMTl": _amtl,
+    "FMTl": _fmtl,
     "SRST": _srst,
     "MPCE": _mpce,
     "MPfe": _mpfe,

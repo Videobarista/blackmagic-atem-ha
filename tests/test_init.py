@@ -21,6 +21,7 @@ from custom_components.blackmagic_atem.diagnostics import async_get_config_entry
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -87,8 +88,9 @@ async def test_setup_creates_entities(
     assert hass.states.get(entity_id(hass, "sensor", "streaming")).state == "idle"
     assert hass.states.get(entity_id(hass, "sensor", "recording")).state == "idle"
     assert hass.states.get(entity_id(hass, "sensor", "macro_running")).state == "idle"
-    assert hass.states.get(entity_id(hass, "sensor", "me1_next_transition")).state == "Background"
-    assert hass.states.get(entity_id(hass, "select", "me1_style")).state == "mix"
+    style = hass.states.get(entity_id(hass, "select", "me1_style"))
+    assert style.state == "mix"
+    assert style.attributes["next_transition"] == "Background"
     assert hass.states.get(entity_id(hass, "button", "macro1")).name.endswith("Macro 001 Macro 1")
     # Multiview windows exist but are disabled by default.
     mv = er.async_get(hass).async_get(entity_id(hass, "select", "mv1_window1"))
@@ -203,10 +205,9 @@ async def test_transition_and_macro_updates(
     await flush(hass)
     assert hass.states.get(entity_id(hass, "binary_sensor", "me1_in_transition")).state == STATE_ON
     assert hass.states.get(entity_id(hass, "sensor", "macro_running")).state == "Macro 1"
-    assert (
-        hass.states.get(entity_id(hass, "sensor", "me1_next_transition")).state == "Key 1 + Key 2"
-    )
-    assert hass.states.get(entity_id(hass, "select", "me1_style")).state == "dve"
+    style = hass.states.get(entity_id(hass, "select", "me1_style"))
+    assert style.state == "dve"
+    assert style.attributes["next_transition"] == "Key 1 + Key 2"
 
 
 async def test_new_macro_adds_button(
@@ -380,7 +381,8 @@ async def test_production_studio(hass: HomeAssistant) -> None:
     assert state("binary_sensor", "power_supply1") == STATE_OFF
     assert state("binary_sensor", "power_supply2") == STATE_ON
     assert state("switch", "me1_key2") == STATE_ON
-    assert state("sensor", "me2_next_transition") == "Key 1"
+    style = registry.async_get_entity_id("select", DOMAIN, "7c2e0d080c80_me2_style")
+    assert hass.states.get(style).attributes["next_transition"] == "Key 1"
     assert registry.async_get_entity_id("sensor", DOMAIN, "7c2e0d080c80_streaming") is None
 
 
@@ -502,11 +504,11 @@ async def test_audio_and_media_fairlight(hass: HomeAssistant) -> None:
     )
     client = await setup(hass, entry)
     left = hass.states.get(entity_id(hass, "select", "audio_1_256"))
-    assert left.name.endswith("Audio Input 1 L")
+    assert left.name.endswith("Audio Input 1 L AFV")
     assert left.state == "afv"
     assert left.attributes["options"] == ["off", "on", "afv"]
     mic = hass.states.get(entity_id(hass, "select", "audio_1301_65280"))
-    assert mic.name.endswith("Audio Mic 1")
+    assert mic.name.endswith("Audio Mic 1 AFV")
     assert mic.attributes["options"] == ["off", "on"]
     await hass.services.async_call(
         "select",
@@ -557,12 +559,12 @@ async def test_audio_classic(hass: HomeAssistant) -> None:
         return hass.states.get(found)
 
     assert state("audio_1").state == "on"
-    assert state("audio_1").name.endswith("Audio Input 1")
-    assert state("audio_2001").name.endswith("Audio Media Player 1")
+    assert state("audio_1").name.endswith("Audio Input 1 AFV")
+    assert state("audio_2001").name.endswith("Audio Media Player 1 AFV")
     assert state("audio_2001").state == "afv"
-    assert state("audio_1001").name.endswith("Audio XLR")
+    assert state("audio_1001").name.endswith("Audio XLR AFV")
     assert state("audio_1001").attributes["options"] == ["off", "on"]
-    assert state("audio_1201").name.endswith("Audio RCA")
+    assert state("audio_1201").name.endswith("Audio RCA AFV")
     await hass.services.async_call(
         "select",
         "select_option",
@@ -657,46 +659,6 @@ async def test_stream_and_record_remarks(
     assert hass.states.get(message).state == "Ready"
 
 
-async def test_transition_and_fade_rates(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
-) -> None:
-    """Rate of the selected transition style and the fade to black rate, in frames."""
-    client = await setup(hass, mock_config_entry)
-    rate_id = entity_id(hass, "number", "me1_transition_rate")
-    rate = hass.states.get(rate_id)
-    assert rate.state == "25"
-    assert rate.attributes["unit_of_measurement"] == "frames"
-    assert rate.attributes["duration"] == "1:01"  # 1080p24
-    assert rate.attributes["style"] == "mix"
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": rate_id, "value": 30}, blocking=True
-    )
-    assert client.sent[-1] == commands.transition_rate(0, 0, 30)
-    # A stinger has no rate; a wipe has its own.
-    client.push("TrSS", bytes([0, 4, 1, 0]))
-    await flush(hass)
-    assert hass.states.get(rate_id).state == STATE_UNAVAILABLE
-    client.push("TrSS", bytes([0, 2, 1, 0]))
-    client.push("TWpP", bytes([0, 50]) + bytes(18))
-    await flush(hass)
-    assert hass.states.get(rate_id).state == "50"
-    assert hass.states.get(rate_id).attributes["duration"] == "2:02"
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": rate_id, "value": 12}, blocking=True
-    )
-    assert client.sent[-1] == commands.transition_rate(0, 2, 12)
-
-    ftb_id = entity_id(hass, "number", "me1_ftb_rate")
-    assert hass.states.get(ftb_id).state == "25"
-    await hass.services.async_call(
-        "number", "set_value", {"entity_id": ftb_id, "value": 12}, blocking=True
-    )
-    assert client.sent[-1] == commands.fade_to_black_rate(0, 12)
-    client.push("FtbP", bytes([0, 12, 0, 0]))
-    await flush(hass)
-    assert hass.states.get(ftb_id).state == "12"
-
-
 async def test_stream_statistics(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
     """Bitrate and cache use while streaming, zero otherwise."""
     client = await setup(hass, mock_config_entry)
@@ -711,126 +673,6 @@ async def test_stream_statistics(hass: HomeAssistant, mock_config_entry: MockCon
     assert float(hass.states.get(bitrate).state) == 6.0
     assert hass.states.get(bitrate).attributes["unit_of_measurement"] == "Mbit/s"
     assert hass.states.get(cache).state == "12"
-
-
-def camera_entry(cameras: list[str], shading: bool) -> MockConfigEntry:
-    """A Mini Extreme entry with the camera section."""
-    return MockConfigEntry(
-        domain=DOMAIN,
-        title="ATEM Mini Extreme",
-        data={"host": "192.0.2.10", "port": 9910},
-        options={CONF_SECTIONS: ["switching", "camera"], "cameras": cameras, "shading": shading},
-        unique_id=MINI_UID,
-    )
-
-
-async def test_camera_control(hass: HomeAssistant) -> None:
-    """Camera values show what the switcher last saw and send absolute values."""
-    client = await setup(hass, camera_entry(["1", "2"], True))
-
-    def state(platform: str, key: str) -> str:
-        return hass.states.get(entity_id(hass, platform, key)).state
-
-    async def set_value(key: str, value: float) -> bytes:
-        await hass.services.async_call(
-            "number",
-            "set_value",
-            {"entity_id": entity_id(hass, "number", key), "value": value},
-            blocking=True,
-        )
-        return client.sent[-1]
-
-    assert state("number", "camera1_iris") == "0"
-    assert state("number", "camera1_white_balance") == "5150"
-    assert state("number", "camera1_tint") == "0"
-    assert state("number", "camera1_shutter") == "50"
-    assert state("number", "camera1_gain") == "0"
-    assert state("number", "camera1_lift_y") == "0.21"
-    assert state("number", "camera1_gain_y") == "1.0"
-    assert state("number", "camera1_saturation") == "100"
-    assert state("number", "camera1_contrast") == "100"
-    assert state("number", "camera1_hue") == "0"
-    assert state("select", "camera1_detail") == "low"
-    name = hass.states.get(entity_id(hass, "number", "camera1_iris")).name
-    assert name == "ATEM Mini Extreme Camera 1 Iris"
-    lift_r = er.async_get(hass).async_get(entity_id(hass, "number", "camera1_lift_r"))
-    assert lift_r.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-
-    assert await set_value("camera1_iris", 50) == commands.camera_control(1, 0, 3, 0x80, (1024,))
-    assert await set_value("camera1_tint", 10) == commands.camera_control(1, 1, 2, 2, (5150, 10))
-    assert await set_value("camera1_shutter", 60) == commands.camera_control(1, 1, 5, 3, (16667,))
-    assert await set_value("camera1_lift_y", 0.5) == commands.camera_control(
-        1, 8, 0, 0x80, (0, 0, 0, 1024)
-    )
-    assert await set_value("camera1_gain", 6) == commands.camera_control(1, 1, 13, 1, (6,))
-    # A value never reported starts from the defaults.
-    client.state.cameras[2].pop((8, 6), None)
-    assert await set_value("camera2_hue", 90) == commands.camera_control(
-        2, 8, 6, 0x80, (1024, 2048)
-    )
-    await hass.services.async_call(
-        "select",
-        "select_option",
-        {"entity_id": entity_id(hass, "select", "camera1_detail"), "option": "high"},
-        blocking=True,
-    )
-    assert client.sent[-1] == commands.camera_control(1, 1, 8, 1, (3,))
-    for key, expected in (
-        ("camera1_auto_focus", commands.camera_control(1, 0, 1, 0)),
-        ("camera2_reset_shading", commands.camera_control(2, 8, 7, 0)),
-    ):
-        await hass.services.async_call(
-            "button", "press", {"entity_id": entity_id(hass, "button", key)}, blocking=True
-        )
-        assert client.sent[-1] == expected
-
-    # The switcher's echo updates the entity.
-    client.push("CCdP", bytes([1, 0, 3, 0x80, 0, 0, 0, 1]) + bytes(8) + b"\x04\x00" + bytes(6))
-    await flush(hass)
-    assert state("number", "camera1_iris") == "50"
-    client.push("CCdP", bytes([1, 1, 8, 1, 0, 1]) + bytes(10) + b"\x07" + bytes(7))
-    await flush(hass)
-    assert state("select", "camera1_detail") == "unknown"
-    client.state.cameras[1].pop((1, 5))
-    client.push("CCdP", bytes([1, 1, 2, 2, 0, 0, 0, 1]) + bytes(8) + b"\x15\x7c" + bytes(6))
-    await flush(hass)
-    assert state("number", "camera1_shutter") == "unknown"
-    assert state("number", "camera1_tint") == "unknown"
-
-
-async def test_camera_without_shading(hass: HomeAssistant) -> None:
-    """Without shading only the basic camera controls exist; names sort from 10 cameras on."""
-    await setup(hass, camera_entry(["1", "12"], False))
-    registry = er.async_get(hass)
-    assert registry.async_get_entity_id("number", DOMAIN, f"{MINI_UID}_camera1_lift_y") is None
-    assert (
-        registry.async_get_entity_id("button", DOMAIN, f"{MINI_UID}_camera1_reset_shading") is None
-    )
-    name = hass.states.get(entity_id(hass, "number", "camera12_focus")).name
-    assert name == "ATEM Mini Extreme Camera 12 Focus"
-    assert hass.states.get(entity_id(hass, "number", "camera1_focus")).name.endswith(
-        "Camera 01 Focus"
-    )
-
-
-async def test_options_flow_cameras_loaded(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
-) -> None:
-    """With the switcher running, cameras are offered with their input names."""
-    await setup(hass, mock_config_entry)
-    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SECTIONS: ["switching", "camera"]}
-    )
-    assert result["step_id"] == "cameras"
-    selector = next(v for k, v in result["data_schema"].schema.items() if str(k) == "cameras")
-    assert [o["label"] for o in selector.config["options"]][:1] == ["1: Input 1"]
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"cameras": ["1"], "shading": False}
-    )
-    await hass.async_block_till_done()
-    assert mock_config_entry.options["cameras"] == ["1"]
-    assert hass.states.get(entity_id(hass, "number", "camera1_iris")) is not None
 
 
 async def test_transition_style_select(
@@ -858,96 +700,6 @@ async def test_transition_style_select(
     assert hass.states.get(style).state == "unknown"
 
 
-async def test_audio_controls_fairlight(hass: HomeAssistant) -> None:
-    """Fader, pan, gain, delay, EQ, compressor and limiter per Fairlight channel."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="ATEM Mini Extreme",
-        data={"host": "192.0.2.10", "port": 9910},
-        options={CONF_SECTIONS: ["audio"]},
-        unique_id=MINI_UID,
-    )
-    client = await setup(hass, entry)
-
-    def state(platform: str, key: str) -> str:
-        return hass.states.get(entity_id(hass, platform, key)).state
-
-    assert state("number", "audio_1_255_fader") == "-4.8"
-    assert state("number", "audio_1_255_gain") == "0.66"
-    assert state("number", "audio_1_255_pan") == "-12"
-    assert state("number", "audio_2_65280_delay") == "0"
-    assert state("switch", "audio_1_256_eq") == STATE_ON
-    assert state("switch", "audio_1_256_compressor") == STATE_ON
-    assert state("switch", "audio_1_255_limiter") == STATE_OFF
-    registry = er.async_get(hass)
-    assert registry.async_get_entity_id("number", DOMAIN, f"{MINI_UID}_audio_1_256_delay") is None
-
-    for key, value, expected in (
-        ("audio_1_256_fader", -10, commands.fairlight_source(1, -256, fader=-1000)),
-        ("audio_1_256_gain", 3.5, commands.fairlight_source(1, -256, gain=350)),
-        ("audio_1_256_pan", -40, commands.fairlight_source(1, -256, balance=-4000)),
-        ("audio_2_65280_delay", 1, commands.fairlight_source(2, -65280, delay=1)),
-    ):
-        await hass.services.async_call(
-            "number",
-            "set_value",
-            {"entity_id": entity_id(hass, "number", key), "value": value},
-            blocking=True,
-        )
-        assert client.sent[-1] == expected
-    for key, service, expected in (
-        ("audio_1_256_eq", "turn_off", commands.fairlight_source(1, -256, eq=False)),
-        (
-            "audio_1_255_compressor",
-            "turn_on",
-            commands.fairlight_dynamics(1, -255, "compressor", True),
-        ),
-        ("audio_1_256_limiter", "turn_off", commands.fairlight_dynamics(1, -256, "limiter", False)),
-    ):
-        await hass.services.async_call(
-            "switch", service, {"entity_id": entity_id(hass, "switch", key)}, blocking=True
-        )
-        assert client.sent[-1] == expected
-
-
-async def test_audio_controls_classic(hass: HomeAssistant) -> None:
-    """Classic audio: fader in dB and pan."""
-    FakeClient.capture = "production_studio_4k"
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="ATEM 2 M/E",
-        data={"host": "192.0.2.10", "port": 9910},
-        options={CONF_SECTIONS: ["audio"]},
-        unique_id=MINI_UID,
-    )
-    client = await setup(hass, entry)
-    assert hass.states.get(entity_id(hass, "number", "audio_1_fader")).state == "0.0"
-    assert hass.states.get(entity_id(hass, "number", "audio_2_fader")).state == "-6.6"
-    assert hass.states.get(entity_id(hass, "number", "audio_1_pan")).state == "13"
-    for key, value, expected in (
-        ("audio_1_fader", -6, commands.classic_audio(1, gain=16423)),
-        ("audio_1_fader", -60, commands.classic_audio(1, gain=0)),
-        ("audio_1_pan", 20, commands.classic_audio(1, balance=2000)),
-    ):
-        await hass.services.async_call(
-            "number",
-            "set_value",
-            {"entity_id": entity_id(hass, "number", key), "value": value},
-            blocking=True,
-        )
-        assert client.sent[-1] == expected
-    client.state.classic_audio[1].gain = 0
-    client.push("AMIP", bytes([0, 3]) + bytes(14))
-    await flush(hass)
-    entry.runtime_data._notify_all()
-    await hass.async_block_till_done()
-    assert hass.states.get(entity_id(hass, "number", "audio_1_fader")).state == "-60.0"
-    client.state.classic_audio[1].gain = None
-    entry.runtime_data._notify_all()
-    await hass.async_block_till_done()
-    assert hass.states.get(entity_id(hass, "number", "audio_1_fader")).state == "unknown"
-
-
 async def test_streaming_since(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
     """The stream's start time; after a reconnect it comes from the switcher's duration."""
     client = await setup(hass, mock_config_entry)
@@ -969,3 +721,289 @@ async def test_streaming_since(hass: HomeAssistant, mock_config_entry: MockConfi
     await hass.async_block_till_done()
     started = dt_util.parse_datetime(hass.states.get(since).state)
     assert 3590 < (dt_util.utcnow() - started).total_seconds() < 3610
+
+
+async def call(hass: HomeAssistant, service: str, entity: str, **data: Any) -> None:
+    """Call one of the integration's actions on an entity."""
+    await hass.services.async_call(DOMAIN, service, {"entity_id": entity, **data}, blocking=True)
+
+
+async def test_rates_as_attributes(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
+    """Transition and fade to black rates: attributes, set with the set_rates action."""
+    client = await setup(hass, mock_config_entry)
+    style_id = entity_id(hass, "select", "me1_style")
+    ftb_id = entity_id(hass, "switch", "me1_fade_to_black")
+    style = hass.states.get(style_id)
+    assert (style.attributes["rate"], style.attributes["duration"]) == (25, "1:01")
+    assert hass.states.get(ftb_id).attributes["rate"] == 25
+    await call(hass, "set_rates", style_id, transition_rate=30, fade_to_black_rate=12)
+    assert client.sent[-2:] == [
+        commands.transition_rate(0, 0, 30),
+        commands.fade_to_black_rate(0, 12),
+    ]
+    await call(hass, "set_rates", ftb_id, transition_rate=40, fade_to_black_rate=10)
+    assert client.sent[-2:] == [
+        commands.transition_rate(0, 0, 40),
+        commands.fade_to_black_rate(0, 10),
+    ]
+    client.push("TrSS", bytes([0, 2, 1, 2, 1]))
+    client.push("TWpP", bytes([0, 50]) + bytes(18))
+    client.push("FtbP", bytes([0, 12, 0, 0]))
+    await flush(hass)
+    assert hass.states.get(style_id).attributes["duration"] == "2:02"
+    assert hass.states.get(ftb_id).attributes["rate"] == 12
+    # A stinger has no rate.
+    client.push("TrSS", bytes([0, 4, 1, 4, 1]))
+    await flush(hass)
+    assert hass.states.get(style_id).attributes["rate"] is None
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_rates", style_id, transition_rate=30)
+    # Wrong target, nothing to set, an entity of another integration.
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_audio", style_id, fader=0)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_rates", style_id)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_rates", "sensor.not_ours", transition_rate=30)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "set_rates", {"device_id": "x", "transition_rate": 30}, blocking=True
+        )
+
+
+def audio_entry(capture: str = "mini_extreme", **options: Any) -> MockConfigEntry:
+    """An entry with the audio section."""
+    FakeClient.capture = capture
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="ATEM",
+        data={"host": "192.0.2.10", "port": 9910},
+        options={CONF_SECTIONS: ["audio"], **options},
+        unique_id=MINI_UID,
+    )
+
+
+async def test_audio_strip_fairlight(hass: HomeAssistant) -> None:
+    """One strip per channel: fader as value, the rest as attributes and actions."""
+    client = await setup(hass, audio_entry())
+    right = entity_id(hass, "number", "audio_1_255_fader")
+    state = hass.states.get(right)
+    assert state.name == "ATEM Audio Input 1 R"
+    assert state.state == "-4.8"
+    assert state.attributes["on_air"] is True
+    assert state.attributes["pan"] == -12
+    assert state.attributes["gain"] == 0.66
+    assert state.attributes["eq"] is True
+    assert "delay" not in state.attributes
+    left = hass.states.get(entity_id(hass, "number", "audio_1_256_fader")).attributes
+    assert left["compressor"] is True
+    assert left["compressor_threshold"] == -35.0
+    assert left["compressor_ratio"] == 2.0
+    assert left["compressor_attack"] == 1.4
+    assert left["compressor_release"] == 93.0
+    assert left["limiter_threshold"] == -12.0
+    mic2 = hass.states.get(entity_id(hass, "number", "audio_2_65280_fader")).attributes
+    assert mic2["on_air"] is False
+    assert "delay" not in mic2
+    # Only the strip and the AFV select per channel.
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("switch", DOMAIN, f"{MINI_UID}_audio_1_256_eq") is None
+
+    strip = entity_id(hass, "number", "audio_1_256_fader")
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": strip, "value": -10}, blocking=True
+    )
+    assert client.sent[-1] == commands.fairlight_source(1, -256, fader=-1000)
+    await call(hass, "set_audio", strip, pan=-40, gain=3.5, eq=False, eq_gain=-3, makeup_gain=6)
+    assert client.sent[-1] == commands.fairlight_source(
+        1, -256, balance=-4000, gain=350, eq=False, eq_gain=-300, makeup_gain=600
+    )
+    with pytest.raises(Exception):  # noqa: B017 - delay is not an option
+        await call(hass, "set_audio", strip, delay=1)
+    await call(hass, "set_compressor", strip, enabled=True, threshold=-20, ratio=4, attack=5)
+    assert client.sent[-1] == commands.fairlight_compressor(
+        1, -256, enabled=True, threshold=-2000, ratio=400, attack=500
+    )
+    await call(hass, "set_limiter", strip, enabled=False, release=50)
+    assert client.sent[-1] == commands.fairlight_limiter(1, -256, enabled=False, release=5000)
+    # The switcher's audio tally moves "on air".
+    client.push("FMTl", struct.pack(">H", 1) + bytes(6) + struct.pack(">qHB", -65280, 2, 1))
+    await flush(hass)
+    assert hass.states.get(entity_id(hass, "number", "audio_2_65280_fader")).attributes["on_air"]
+
+
+async def test_audio_strip_classic(hass: HomeAssistant) -> None:
+    """Classic audio: fader and pan; no gain, EQ or dynamics."""
+    client = await setup(hass, audio_entry("production_studio_4k"))
+    strip = entity_id(hass, "number", "audio_1_fader")
+    state = hass.states.get(strip)
+    assert state.state == "0.0"
+    assert state.attributes == {
+        **{k: v for k, v in state.attributes.items() if k not in ("on_air", "pan")},
+        "on_air": True,
+        "pan": 13,
+    }
+    assert hass.states.get(entity_id(hass, "number", "audio_2_fader")).state == "-6.6"
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": strip, "value": -6}, blocking=True
+    )
+    assert client.sent[-1] == commands.classic_audio(1, gain=16423)
+    await call(hass, "set_audio", strip, fader=-60, pan=20)
+    assert client.sent[-1] == commands.classic_audio(1, gain=0, balance=2000)
+    for service, data in (("set_audio", {"gain": 3}), ("set_compressor", {"enabled": True})):
+        with pytest.raises(ServiceValidationError):
+            await call(hass, service, strip, **data)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_limiter", strip, enabled=True)
+
+
+def camera_entry(cameras: list[str], **options: Any) -> MockConfigEntry:
+    """A Mini Extreme entry with the camera section."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="ATEM Mini Extreme",
+        data={"host": "192.0.2.10", "port": 9910},
+        options={CONF_SECTIONS: ["switching", "camera"], "cameras": cameras, **options},
+        unique_id=MINI_UID,
+    )
+
+
+async def test_camera(hass: HomeAssistant) -> None:
+    """One entity per camera: iris as value, tally and every other value as attributes."""
+    client = await setup(hass, camera_entry(["1", "2"]))
+    camera = entity_id(hass, "number", "camera1_iris")
+    state = hass.states.get(camera)
+    assert state.name == "ATEM Mini Extreme Camera 1"
+    assert state.state == "0"
+    attributes = state.attributes
+    assert (attributes["on_air"], attributes["preview"]) == (True, True)
+    assert attributes["white_balance"] == 5150
+    assert attributes["shutter"] == 50
+    assert attributes["lift_y"] == 0.21
+    assert attributes["gain_y"] == 1.0
+    assert attributes["saturation"] == 100
+    assert attributes["detail"] == "low"
+    assert hass.states.get(entity_id(hass, "number", "camera2_iris")).attributes["on_air"] is False
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": camera, "value": 50}, blocking=True
+    )
+    assert client.sent[-1] == commands.camera_control(1, 0, 3, 0x80, (1024,))
+    await call(hass, "set_camera", camera, white_balance=4800, tint=10, lift_y=0.5, detail="high")
+    assert client.sent[-3:] == [
+        commands.camera_control(1, 1, 2, 2, (4800, 10)),
+        commands.camera_control(1, 8, 0, 0x80, (0, 0, 0, 1024)),
+        commands.camera_control(1, 1, 8, 1, (3,)),
+    ]
+    client.state.cameras[2].pop((8, 6), None)
+    await call(hass, "set_camera", entity_id(hass, "number", "camera2_iris"), hue=90)
+    assert client.sent[-1] == commands.camera_control(2, 8, 6, 0x80, (1024, 2048))
+    await call(hass, "camera_action", camera, action="auto_focus")
+    assert client.sent[-1] == commands.camera_control(1, 0, 1, 0)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_compressor", camera, enabled=True)
+    # Echo and tally update the entity.
+    client.push("CCdP", bytes([1, 0, 3, 0x80, 0, 0, 0, 1]) + bytes(8) + b"\x04\x00" + bytes(6))
+    client.push("TlSr", struct.pack(">H", 2) + bytes([0, 1, 0, 0, 2, 1]))
+    await flush(hass)
+    assert hass.states.get(camera).state == "50"
+    assert hass.states.get(camera).attributes["on_air"] is False
+    assert hass.states.get(entity_id(hass, "number", "camera2_iris")).attributes["on_air"] is True
+    client.push("CCdP", bytes([1, 1, 8, 1, 0, 1]) + bytes(10) + b"\x07" + bytes(7))
+    await flush(hass)
+    assert hass.states.get(camera).attributes["detail"] is None
+
+
+async def test_camera_names_sort(hass: HomeAssistant) -> None:
+    """With ten or more cameras the numbers get a leading zero."""
+    await setup(hass, camera_entry(["1", "12"]))
+    assert hass.states.get(entity_id(hass, "number", "camera1_iris")).name.endswith("Camera 01")
+    assert hass.states.get(entity_id(hass, "number", "camera12_iris")).name.endswith("Camera 12")
+
+
+async def test_inputs_on_air(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
+    """Sources on air from the switcher's tally, "2,5" during a mix."""
+    client = await setup(hass, mock_config_entry)
+    sensor = entity_id(hass, "sensor", "inputs_on_air")
+    assert hass.states.get(sensor).state == "1"
+    assert hass.states.get(sensor).attributes["preview"] == "1"
+    client.push("TlSr", struct.pack(">H", 3) + bytes([0, 2, 1, 0, 5, 3, 0x0B, 0xC2, 1]))
+    await flush(hass)
+    state = hass.states.get(sensor)
+    assert state.state.startswith("2,5,")
+    assert state.attributes["names"][:2] == ["Input 2", "Input 5"]
+    assert state.attributes["preview"] == "5"
+    client.push("TlSr", struct.pack(">H", 1) + bytes([0, 0, 1]))
+    await flush(hass)
+    assert hass.states.get(sensor).state == "none"
+
+
+async def test_monitor_only(hass: HomeAssistant) -> None:
+    """Monitor only: everything shown read-only, nothing can be sent."""
+    entry = camera_entry(["1"], monitor_only=True)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    # A control of an earlier setup without monitor only.
+    registry.async_get_or_create("select", DOMAIN, f"{MINI_UID}_me1_program", config_entry=entry)
+    client = await setup(hass, entry)
+    assert registry.async_get_entity_id("select", DOMAIN, f"{MINI_UID}_me1_program") is None
+    for platform in ("select", "number", "button", "switch"):
+        assert not [
+            e
+            for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+            if e.domain == platform
+        ], platform
+    program = hass.states.get(entity_id(hass, "sensor", "me1_program"))
+    assert program.state == "Input 1"
+    style = hass.states.get(entity_id(hass, "sensor", "me1_style"))
+    assert style.state == "mix"
+    assert style.attributes["rate"] == 25
+    camera = hass.states.get(entity_id(hass, "sensor", "camera1_iris"))
+    assert camera.attributes["unit_of_measurement"] == "%"
+    assert camera.attributes["on_air"] is True
+    ftb = hass.states.get(entity_id(hass, "binary_sensor", "me1_fade_to_black"))
+    assert ftb.state == STATE_OFF
+    assert ftb.attributes["rate"] == 25
+    sent = len(client.sent)
+    with pytest.raises(ServiceValidationError):
+        await call(
+            hass, "camera_action", entity_id(hass, "sensor", "camera1_iris"), action="auto_iris"
+        )
+    with pytest.raises(HomeAssistantError):
+        await entry.runtime_data.async_send(commands.cut(0))
+    assert len(client.sent) == sent
+    client.push("PrgI", bytes([0, 0, 0, 2]))
+    await flush(hass)
+    assert hass.states.get(entity_id(hass, "sensor", "me1_program")).state == "Input 2"
+
+
+async def test_options_flow_cameras_loaded(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """With the switcher running, cameras are offered with their input names."""
+    await setup(hass, mock_config_entry)
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SECTIONS: ["switching", "camera"], "monitor_only": False}
+    )
+    assert result["step_id"] == "cameras"
+    selector = next(v for k, v in result["data_schema"].schema.items() if str(k) == "cameras")
+    assert [o["label"] for o in selector.config["options"]][:1] == ["1: Input 1"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"cameras": ["1"]}
+    )
+    await hass.async_block_till_done()
+    assert mock_config_entry.options["cameras"] == ["1"]
+    assert hass.states.get(entity_id(hass, "number", "camera1_iris")) is not None
+
+
+async def test_actions_need_a_loaded_switcher(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """An action on an entity whose switcher is not loaded is refused."""
+    client = await setup(hass, mock_config_entry)
+    style = entity_id(hass, "select", "me1_style")
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_rates", style, transition_rate=30)
+    assert client
