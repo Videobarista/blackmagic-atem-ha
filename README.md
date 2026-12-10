@@ -98,6 +98,8 @@ technician sees it. The integration brings its own **tile features**: open a
 tile card, choose *Add feature*, and the ATEM features that fit that entity
 appear in the list, next to Home Assistant's own.
 
+<img src="https://raw.githubusercontent.com/Videobarista/blackmagic-atem-ha/main/tile-example.png" alt="A camera tile and a Fairlight audio strip tile with the ATEM tile features" width="465">
+
 | Tile entity | Features to add |
 |---|---|
 | Audio strip (*Audio Mic 1*) | **Numeric input** (the fader, Home Assistant's own), **ATEM pan**, and for Fairlight **ATEM gain**, **ATEM EQ / dynamics** (EQ, expander, compressor and limiter on/off), **ATEM compressor** (on/off, pick threshold, ratio, attack, hold, release or make-up and set it), **ATEM limiter** (on/off, pick threshold, attack, hold or release), **ATEM delay** (inputs with a delay) |
