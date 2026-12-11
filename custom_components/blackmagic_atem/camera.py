@@ -172,6 +172,22 @@ CAMERA_VALUES: tuple[CameraValue, ...] = (
         icon="mdi:camera-timer",
         box=True,
     ),
+    CameraValue(
+        # Built-in ND filter, in stops (cameras with an ND wheel: clear, 2, 4, 6).
+        # The switchers keep only the first element (the stop), so only that is sent.
+        "nd_filter",
+        "ND filter",
+        1,
+        16,
+        CAMERA_FIXED16,
+        (0,),
+        factor=1 / FIXED,
+        minimum=0,
+        maximum=10,
+        step=0.5,
+        unit="stops",
+        icon="mdi:sunglasses",
+    ),
 )
 
 CAMERA_ACTIONS: tuple[CameraAction, ...] = (

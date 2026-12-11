@@ -46,7 +46,7 @@
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
+        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, ND filter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
         "data": {
           "cameras": "Cameras"
         }
@@ -83,7 +83,7 @@
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
+        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, ND filter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
         "data": {
           "cameras": "Cameras"
         }
@@ -342,6 +342,10 @@
         "shutter": {
           "name": "Shutter speed (1/x)",
           "description": "For example 50 for 1/50 s."
+        },
+        "nd_filter": {
+          "name": "ND filter",
+          "description": "Built-in ND filter in stops (0 = clear; cameras with an ND wheel have 2, 4 and 6)."
         },
         "lift_r": {
           "name": "Lift R",

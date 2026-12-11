@@ -34,7 +34,7 @@ DETAIL_ATTRIBUTES = frozenset(
         "compressor", "compressor_threshold", "compressor_ratio", "compressor_attack",
         "compressor_hold", "compressor_release", "limiter", "limiter_threshold",
         "limiter_attack", "limiter_hold", "limiter_release",
-        "iris", "focus", "zoom", "white_balance", "tint", "shutter", "detail",
+        "iris", "focus", "zoom", "white_balance", "tint", "shutter", "nd_filter", "detail",
         "lift_r", "lift_g", "lift_b", "lift_y", "gamma_r", "gamma_g", "gamma_b", "gamma_y",
         "gain_r", "gain_g", "gain_b", "gain_y", "offset_r", "offset_g", "offset_b",
         "offset_y", "contrast", "pivot", "luma_mix", "hue", "saturation",

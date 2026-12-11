@@ -3,7 +3,8 @@
  *
  * Controls for the integration's audio strips and cameras, to add to a tile
  * card: pan, gain, delay, EQ/dynamics, compressor and limiter for a strip;
- * iris, focus, white balance, gain, shutter and shading for a camera. Each feature reads the
+ * iris, focus, white balance, gain, shutter, ND filter, pedestal, black and white balance
+ * R/B, saturation and the other shading values for a camera. Each feature reads the
  * entity's attributes and calls the integration's actions. Served by the
  * integration itself; no external code is loaded.
  */
@@ -548,14 +549,101 @@ class ShutterFeature extends AtemFeature {
   }
 }
 
+// ND wheel positions in stops, as on cameras with built-in ND filters.
+const ND_STOPS = [0, 2, 4, 6];
+
+class NdFeature extends AtemFeature {
+  static featureType = "atem-nd";
+
+  build() {
+    this.text("name", "ND");
+    this.buttons = ND_STOPS.map((stops) => {
+      const button = this.button(stops ? String(stops) : "Clear", () => {
+        this.mark(stops);
+        this.call("set_camera", { nd_filter: stops });
+      }, stops ? `ND ${stops} stops` : "No ND filter");
+      button.classList.add("grow");
+      return button;
+    });
+  }
+
+  mark(current) {
+    ND_STOPS.forEach((stops, i) => this.buttons[i].classList.toggle("on", Number(current) === stops));
+  }
+
+  refresh(a) {
+    if (!this.busy) this.mark(a.nd_filter);
+  }
+}
+
+// Paint controls as on a camera control panel, one row each:
+// [key, tile label, feature name, min, max, step, neutral value, unit, feature type]
+const PAINT = [
+  ["lift_y", "Pedestal", "ATEM pedestal", -1, 1, 0.01, 0, "", "atem-pedestal"],
+  ["lift_r", "Black R", "ATEM black balance R", -1, 1, 0.01, 0, "", "atem-black-r"],
+  ["lift_b", "Black B", "ATEM black balance B", -1, 1, 0.01, 0, "", "atem-black-b"],
+  ["gain_r", "White R", "ATEM white balance R", 0, 4, 0.01, 1, "", "atem-white-r"],
+  ["gain_b", "White B", "ATEM white balance B", 0, 4, 0.01, 1, "", "atem-white-b"],
+  ["saturation", "Sat", "ATEM saturation", 0, 200, 1, 100, "%", "atem-saturation"],
+];
+
+class PaintFeature extends AtemFeature {
+  static spec = PAINT[0];
+
+  build() {
+    const [, label, , min, max, step] = this.constructor.spec;
+    this.text("name", label);
+    this.button("−", () => this.step(-1), `${label} lower`);
+    this.input = this.slider(min, max, step, (v) => this.send(v), (v) => (this.value.textContent = this.format(v)));
+    this.value = this.text("value");
+    this.button("+", () => this.step(1), `${label} higher`);
+  }
+
+  format(value) {
+    if (value === null || value === undefined) return "–";
+    const [, , , , , step, , unit] = this.constructor.spec;
+    return `${Number(value).toFixed(step >= 1 ? 0 : 2)}${unit}`;
+  }
+
+  send(value) {
+    this._value = value;
+    this.call("set_camera", { [this.constructor.spec[0]]: value });
+  }
+
+  step(direction) {
+    const [key, , , min, max, step, neutral] = this.constructor.spec;
+    // Taps in quick succession count on from the value just sent.
+    const current = this.busy && this._value !== undefined ? this._value : (this.attributes[key] ?? neutral);
+    const next = Math.min(max, Math.max(min, Math.round((Number(current) + direction * step) / step) * step));
+    const value = Number(next.toFixed(step >= 1 ? 0 : 2));
+    this.input.value = value;
+    this.value.textContent = this.format(value);
+    this.send(value);
+  }
+
+  refresh(a) {
+    const key = this.constructor.spec[0];
+    this.setSlider(this.input, a[key]);
+    if (!this.busy) this.value.textContent = this.format(a[key]);
+  }
+}
+
+const PAINT_FEATURES = PAINT.map((spec) => {
+  const cls = class extends PaintFeature {
+    static featureType = spec[8];
+    static spec = spec;
+  };
+  return [cls, spec[2], "camera"];
+});
+
 const SHADING = [
-  ["lift_y", "Lift Y", -1, 1, 0.01], ["gamma_y", "Gamma Y", -1, 1, 0.01],
+  ["gamma_y", "Gamma Y", -1, 1, 0.01],
   ["gain_y", "Gain Y", 0, 4, 0.01], ["offset_y", "Offset Y", -2, 2, 0.01],
-  ["contrast", "Contrast", 0, 200, 1], ["saturation", "Saturation", 0, 200, 1],
+  ["contrast", "Contrast", 0, 200, 1],
   ["hue", "Hue", -180, 180, 1], ["luma_mix", "Luma mix", 0, 100, 1],
-  ["lift_r", "Lift R", -1, 1, 0.01], ["lift_g", "Lift G", -1, 1, 0.01], ["lift_b", "Lift B", -1, 1, 0.01],
+  ["lift_g", "Lift G", -1, 1, 0.01],
   ["gamma_r", "Gamma R", -1, 1, 0.01], ["gamma_g", "Gamma G", -1, 1, 0.01], ["gamma_b", "Gamma B", -1, 1, 0.01],
-  ["gain_r", "Gain R", 0, 4, 0.01], ["gain_g", "Gain G", 0, 4, 0.01], ["gain_b", "Gain B", 0, 4, 0.01],
+  ["gain_g", "Gain G", 0, 4, 0.01],
   ["offset_r", "Offset R", -2, 2, 0.01], ["offset_g", "Offset G", -2, 2, 0.01], ["offset_b", "Offset B", -2, 2, 0.01],
   ["pivot", "Pivot", 0, 100, 1],
 ];
@@ -585,6 +673,8 @@ const FEATURES = [
   [WhiteBalanceFeature, "ATEM white balance", "camera"],
   [CameraGainFeature, "ATEM camera gain", "camera"],
   [ShutterFeature, "ATEM shutter", "camera"],
+  [NdFeature, "ATEM ND filter", "camera"],
+  ...PAINT_FEATURES,
   [ShadingFeature, "ATEM shading", "camera"],
 ];
 

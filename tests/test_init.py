@@ -989,6 +989,7 @@ async def test_camera(hass: HomeAssistant) -> None:
     assert attributes["gain_y"] == 1.0
     assert attributes["saturation"] == 100
     assert attributes["detail"] == "low"
+    assert attributes["nd_filter"] == 0
     assert hass.states.get(entity_id(hass, "sensor", "camera2")).state == "off_air"
     # Old number entities of 2.0 are gone.
     registry = er.async_get(hass)
@@ -1000,6 +1001,8 @@ async def test_camera(hass: HomeAssistant) -> None:
         commands.camera_control(1, 1, 2, 2, (4800, 10)),
         commands.camera_control(1, 8, 0, 0x80, (0, 0, 0, 1024)),
     ]
+    await call(hass, "set_camera", camera, nd_filter=4)
+    assert client.sent[-1] == commands.camera_control(1, 1, 16, 0x80, (8192,))
     await call(hass, "set_camera", camera, detail="high")
     assert client.sent[-1] == commands.camera_control(1, 1, 8, 1, (3,))
     client.state.cameras[2].pop((8, 6), None)

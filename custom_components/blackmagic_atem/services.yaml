@@ -212,6 +212,14 @@ set_camera:
           max: 2000
           step: 1.0
           mode: box
+    nd_filter:
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.5
+          mode: box
+          unit_of_measurement: stops
     lift_r:
       selector:
         number:

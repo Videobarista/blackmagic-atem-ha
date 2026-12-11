@@ -49,7 +49,7 @@ Control.
 | **Switching** <sub>(on by default)</sub> | program/preview per M/E, cut, auto, fade to black, transition style (with its rate), upstream and downstream keyers, aux outputs, multiview windows, macros |
 | **Media** <sub>(opt-in)</sub> | still or clip per media player |
 | **Audio** <sub>(opt-in)</sub> | per channel: a **strip** (fader, with pan, gain, delay, EQ, expander, compressor and limiter as attributes) and its **AFV** select (off, on, audio follow video) |
-| **Camera** <sub>(opt-in, per camera)</sub> | per camera: one entity showing its tally (on air, preview, off air), with iris (f-stop), focus, zoom, gain, white balance, shutter, detail and full shading as attributes |
+| **Camera** <sub>(opt-in, per camera)</sub> | per camera: one entity showing its tally (on air, preview, off air), with iris (f-stop), focus, zoom, gain, white balance, shutter, ND filter, detail and full shading as attributes |
 
 Names start with their section (*Switching ME1 Program*, *Audio Mic 1*, *Camera 1*),
 so each section stays together on the device page. Everything that has no
@@ -82,7 +82,7 @@ entity of its own is set with an [action](#actions).
 - The classic audio mixer has no gain, delay, EQ or dynamics. Audio meters are not available, and neither is +48 V phantom power yet (not on the tested switchers).
 
 **Camera** — the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models); camera *n* is the camera on input *n*. That link is one-way, so you choose the cameras yourself. The switcher echoes every value, so the entities follow panels and ATEM Software Control too; a value nobody set since start-up shows as unknown.
-- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` (0 near … 100 far; the lens does not report a distance), `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. Shading the switcher has not sent yet shows its neutral value (lift 0, gain 1.0, contrast and saturation 100 %).
+- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` (0 near … 100 far; the lens does not report a distance), `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `nd_filter` (stops; only cameras with built-in ND filters use it), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. In camera control panel terms: pedestal is `lift_y`, black balance R/B is `lift_r` / `lift_b`, white balance R/B is `gain_r` / `gain_b`. Shading the switcher has not sent yet shows its neutral value (lift 0, gain 1.0, contrast and saturation 100 %).
 
 Detail attributes are kept out of the recorder; the states (fader, tally) and `on_air` are recorded.
 
@@ -101,7 +101,7 @@ appear in the list, next to Home Assistant's own.
 |---|---|
 | Audio strip (*Audio Mic 1*) | **Numeric input** (the fader, Home Assistant's own), **ATEM pan**, and for Fairlight **ATEM gain**, **ATEM EQ / dynamics** (EQ, expander, compressor and limiter on/off), **ATEM compressor** (on/off, pick threshold, ratio, attack, hold, release or make-up and set it), **ATEM limiter** (on/off, pick threshold, attack, hold or release), **ATEM delay** (inputs with a delay) |
 | Audio strip AFV (*Audio Mic 1 AFV*) | **Select options** (Home Assistant's own) |
-| Camera (*Camera 1*) | **ATEM iris** (third stops and auto iris), **ATEM focus** (with auto focus), **ATEM white balance** (with auto white balance), **ATEM camera gain**, **ATEM shutter**, **ATEM shading** (pick lift, gamma, gain, offset, contrast, saturation, hue … and set it) |
+| Camera (*Camera 1*) | **ATEM iris** (third stops and auto iris), **ATEM focus** (with auto focus), **ATEM white balance** (with auto white balance), **ATEM camera gain**, **ATEM shutter**, **ATEM ND filter** (Clear, 2, 4, 6 stops), the paint controls **ATEM pedestal**, **ATEM black balance R** / **B**, **ATEM white balance R** / **B** and **ATEM saturation** (one row each, slider with fine − / + steps), and **ATEM shading** for the rest (pick gamma, gain Y, offset, contrast, hue … and set it, ↺ resets all shading) |
 
 To also *show* values in the tile, use the tile's **State content** setting: it
 lists every attribute of the entity to pick from. Useful ones: `on_air` and
@@ -137,6 +137,13 @@ features:
   - type: custom:atem-white-balance
   - type: custom:atem-camera-gain
   - type: custom:atem-shutter
+  - type: custom:atem-nd
+  - type: custom:atem-pedestal
+  - type: custom:atem-black-r
+  - type: custom:atem-black-b
+  - type: custom:atem-white-r
+  - type: custom:atem-white-b
+  - type: custom:atem-saturation
   - type: custom:atem-shading
 ```
 
@@ -156,7 +163,7 @@ entity: sensor.studio_atem_input_on_air
 | `blackmagic_atem.set_compressor` | audio strip (Fairlight) | on/off, threshold, ratio, attack, hold, release |
 | `blackmagic_atem.set_expander` | audio strip (Fairlight) | on/off |
 | `blackmagic_atem.set_limiter` | audio strip (Fairlight) | on/off, threshold, attack, hold, release |
-| `blackmagic_atem.set_camera` | camera | iris (f-number), focus, zoom, gain, white balance, tint, shutter, detail, all shading values |
+| `blackmagic_atem.set_camera` | camera | iris (f-number), focus, zoom, gain, white balance, tint, shutter, ND filter, detail, all shading values |
 | `blackmagic_atem.camera_action` | camera | auto focus, auto iris, auto white balance, reset shading |
 | `blackmagic_atem.set_rates` | transition style or fade to black | transition rate, fade to black rate (frames) |
 

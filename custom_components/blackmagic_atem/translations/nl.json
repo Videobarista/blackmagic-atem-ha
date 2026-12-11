@@ -46,7 +46,7 @@
       },
       "cameras": {
         "title": "Camera's",
-        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de tally (on air, preview, off air), met iris, focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen of de tile-features van de camera.",
+        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de tally (on air, preview, off air), met iris, focus, zoom, gain, witbalans, sluitertijd, ND-filter, detail en shading als attributen, in te stellen met de actie Camera instellen of de tile-features van de camera.",
         "data": {
           "cameras": "Camera's"
         }
@@ -83,7 +83,7 @@
       },
       "cameras": {
         "title": "Camera's",
-        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de tally (on air, preview, off air), met iris, focus, zoom, gain, witbalans, sluitertijd, detail en shading als attributen, in te stellen met de actie Camera instellen of de tile-features van de camera.",
+        "description": "Kies de camera's. Camera 1 is de camera op ingang 1; de mixer stuurt camerabesturing naar Blackmagic-camera's via de SDI-return (HDMI bij ATEM Mini-modellen). Elke camera krijgt één entity: de tally (on air, preview, off air), met iris, focus, zoom, gain, witbalans, sluitertijd, ND-filter, detail en shading als attributen, in te stellen met de actie Camera instellen of de tile-features van de camera.",
         "data": {
           "cameras": "Camera's"
         }
@@ -342,6 +342,10 @@
         "shutter": {
           "name": "Sluitertijd (1/x)",
           "description": "Bijvoorbeeld 50 voor 1/50 s."
+        },
+        "nd_filter": {
+          "name": "ND-filter",
+          "description": "Ingebouwd ND-filter in stops (0 = clear; camera's met een ND-wiel hebben 2, 4 en 6)."
         },
         "lift_r": {
           "name": "Lift R",
