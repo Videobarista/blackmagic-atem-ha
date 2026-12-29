@@ -1,3 +1,5 @@
-# Installs Home Assistant and the matching pytest plugins.
-# Pinned for reproducible runs; Dependabot keeps it up to date.
-pytest-homeassistant-custom-component==0.13.373
+# Home Assistant and its matching test plugin: always the same version,
+# upgraded together. Pinned for reproducible runs; Dependabot keeps them up to date.
+homeassistant==2026.12.4
+pytest-homeassistant[bluetooth]==2026.12.4
+pytest-cov==7.1.0
