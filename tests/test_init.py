@@ -1005,14 +1005,30 @@ async def test_camera(hass: HomeAssistant) -> None:
     assert client.sent[-1] == commands.camera_control(1, 1, 16, 0x80, (8192,))
     await call(hass, "set_camera", camera, detail="high")
     assert client.sent[-1] == commands.camera_control(1, 1, 8, 1, (3,))
+    # Never a guessed value: a parameter the switcher has not reported is only sent
+    # when the caller gives all of it.
+    camera2 = entity_id(hass, "sensor", "camera2")
     client.state.cameras[2].pop((8, 6), None)
-    await call(hass, "set_camera", entity_id(hass, "sensor", "camera2"), hue=90)
+    client.state.cameras[2].pop((8, 0), None)
+    client.state.cameras[2][(1, 2)] = (5600,)  # white balance without tint
+    sent = len(client.sent)
+    with pytest.raises(ServiceValidationError) as error:
+        await call(hass, "set_camera", camera2, hue=90)
+    assert error.value.translation_key == "camera_values_unknown"
+    assert error.value.translation_placeholders == {"values": "saturation"}
+    with pytest.raises(ServiceValidationError) as error:
+        await call(hass, "set_camera", camera2, lift_r=0.1, white_balance=4800, iris=4)
+    assert error.value.translation_placeholders == {"values": "tint, lift_g, lift_b, lift_y"}
+    assert len(client.sent) == sent  # nothing at all was sent, not even the iris
+    await call(hass, "set_camera", camera2, hue=90, saturation=100)
     assert client.sent[-1] == commands.camera_control(2, 8, 6, 0x80, (1024, 2048))
+    await call(hass, "set_camera", camera2, white_balance=4800, tint=0)
+    assert client.sent[-1] == commands.camera_control(2, 1, 2, 2, (4800, 0))
     await call(hass, "camera_action", camera, action="auto_focus")
     assert client.sent[-1] == commands.camera_control(1, 0, 1, 0)
     with pytest.raises(ServiceValidationError):
         await call(hass, "set_compressor", camera, enabled=True)
-    # Echo and tally update the entity; shading not sent yet is neutral.
+    # Echo and tally update the entity; shading the switcher has not reported is unknown.
     client.push("CCdP", bytes([1, 0, 2, 0x80, 0, 0, 0, 1]) + bytes(8) + b"\x20\x00" + bytes(6))
     client.push("TlSr", struct.pack(">H", 2) + bytes([0, 1, 2, 0, 2, 1]))
     client.state.cameras[1].pop((8, 6), None)
@@ -1021,10 +1037,13 @@ async def test_camera(hass: HomeAssistant) -> None:
     state = hass.states.get(camera)
     assert state.attributes["iris"] == 4.0
     assert state.state == "preview"
-    assert state.attributes["hue"] == 0
-    assert state.attributes["saturation"] == 100
+    assert state.attributes["hue"] is None
+    assert state.attributes["saturation"] is None
     assert state.attributes["detail"] is None
-    assert hass.states.get(entity_id(hass, "sensor", "camera2")).state == "on_air"
+    attributes2 = hass.states.get(camera2)
+    assert attributes2.state == "on_air"
+    assert attributes2.attributes["lift_r"] is None  # not reported: unknown, not "neutral"
+    assert attributes2.attributes["tint"] is None
     del client.state.cameras[2]
     entry_hub = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
     entry_hub._notify_all()

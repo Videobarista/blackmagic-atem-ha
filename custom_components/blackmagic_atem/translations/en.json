@@ -208,6 +208,9 @@
     },
     "nothing_to_set": {
       "message": "Give at least one value for the {action} action."
+    },
+    "camera_values_unknown": {
+      "message": "The switcher has not reported {values} for this camera yet. Give {values} too, so no setting changes that you did not ask for."
     }
   },
   "services": {
@@ -313,7 +316,7 @@
     },
     "set_camera": {
       "name": "Set camera",
-      "description": "Set camera control values and shading of a camera. Only the values you give change.",
+      "description": "Set camera control values and shading of a camera. Only the values you give change; values that share a camera parameter with them must be known (reported by the switcher or given here).",
       "fields": {
         "iris": {
           "name": "Iris",

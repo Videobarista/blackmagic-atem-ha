@@ -308,7 +308,22 @@ def _shading() -> tuple[CameraValue, ...]:
 CAMERA_VALUES += _shading()
 
 
-def current_values(state_values: tuple[int, ...] | None, defaults: tuple[int, ...]) -> list[int]:
-    """All elements of a parameter: what the switcher reported, defaults for the rest."""
-    known = list(state_values or ())
-    return [known[i] if i < len(known) else value for i, value in enumerate(defaults)]
+def merge_values(
+    reported: tuple[int, ...] | None, size: int, given: dict[int, int]
+) -> tuple[list[int], list[int]]:
+    """All elements of a parameter from what the caller gave plus what the switcher reported.
+
+    Never guesses: returns the elements and the indexes still unknown. A parameter is
+    only sent when nothing is unknown, so a camera never jumps to a value nobody chose.
+    """
+    known = reported or ()
+    values: list[int] = []
+    missing: list[int] = []
+    for index in range(size):
+        if index in given:
+            values.append(given[index])
+        elif index < len(known):
+            values.append(known[index])
+        else:
+            missing.append(index)
+    return values, missing

@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfDataRate, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import AtemConfigEntry
@@ -28,9 +29,9 @@ from .camera import (
     DETAIL_OPTIONS,
     DETAIL_PARAMETER,
     CameraValue,
-    current_values,
+    merge_values,
 )
-from .const import SECTION_CAMERA, SECTION_SWITCHING
+from .const import DOMAIN, SECTION_CAMERA, SECTION_SWITCHING
 from .entity import DETAIL_ATTRIBUTES, AtemEntity, MonitorSensor, camera_label
 from .hub import AtemHub
 
@@ -420,8 +421,7 @@ class CameraSensor(AtemEntity, SensorEntity):
         reported = self._reported(spec)
         if reported and len(reported) > spec.index:
             return spec.to_display(reported[spec.index])
-        # Shading the switcher has not sent yet is neutral (lift 0, gain 1.0, ...).
-        return spec.to_display(spec.defaults[spec.index]) if spec.shading else None
+        return None  # not reported by the switcher yet: unknown, never a guess
 
     @property
     def native_value(self) -> str:
@@ -450,16 +450,35 @@ class CameraSensor(AtemEntity, SensorEntity):
         for key in values:
             spec = _VALUES[key]
             groups.setdefault((spec.category, spec.parameter), []).append(spec)
+        # A camera parameter is always sent whole. Only what the switcher reported and
+        # what the caller gave goes in; anything else would change a value nobody asked
+        # to change, so then nothing is sent and the caller is told what to add.
         to_send = []
+        unknown: set[tuple[int, int, int]] = set()
         for specs in groups.values():
             first = specs[0]
-            raw = current_values(self._reported(first), first.defaults)
-            for spec in specs:
-                raw[spec.index] = spec.to_raw(values[spec.key])
+            raw, missing = merge_values(
+                self._reported(first),
+                len(first.defaults),
+                {spec.index: spec.to_raw(values[spec.key]) for spec in specs},
+            )
+            unknown |= {(first.category, first.parameter, index) for index in missing}
             to_send.append(
                 commands.camera_control(
                     self._camera, first.category, first.parameter, first.kind, tuple(raw)
                 )
+            )
+        if unknown:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="camera_values_unknown",
+                translation_placeholders={
+                    "values": ", ".join(
+                        spec.key
+                        for spec in CAMERA_VALUES
+                        if (spec.category, spec.parameter, spec.index) in unknown
+                    )
+                },
             )
         if detail is not None:
             to_send.append(

@@ -208,6 +208,9 @@
     },
     "nothing_to_set": {
       "message": "Geef minstens één waarde op voor de actie {action}."
+    },
+    "camera_values_unknown": {
+      "message": "De mixer heeft {values} van deze camera nog niet doorgegeven. Geef {values} ook op, zodat er geen instelling verandert waar je niet om vroeg."
     }
   },
   "services": {
@@ -313,7 +316,7 @@
     },
     "set_camera": {
       "name": "Camera instellen",
-      "description": "Camerabesturing en shading van een camera. Alleen de opgegeven waarden veranderen.",
+      "description": "Camerabesturing en shading van een camera. Alleen de opgegeven waarden veranderen; waarden die een cameraparameter met ze delen moeten bekend zijn (doorgegeven door de mixer of hier opgegeven).",
       "fields": {
         "iris": {
           "name": "Iris",

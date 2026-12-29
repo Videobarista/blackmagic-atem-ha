@@ -82,7 +82,7 @@ entity of its own is set with an [action](#actions).
 - The classic audio mixer has no gain, delay, EQ or dynamics. Audio meters are not available, and neither is +48 V phantom power yet (not on the tested switchers).
 
 **Camera** — the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models); camera *n* is the camera on input *n*. That link is one-way, so you choose the cameras yourself. The switcher echoes every value, so the entities follow panels and ATEM Software Control too; a value nobody set since start-up shows as unknown.
-- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` (0 near … 100 far; the lens does not report a distance), `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `nd_filter` (stops; only cameras with built-in ND filters use it), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. In camera control panel terms: pedestal is `lift_y`, black balance R/B is `lift_r` / `lift_b`, white balance R/B is `gain_r` / `gain_b`. Shading the switcher has not sent yet shows its neutral value (lift 0, gain 1.0, contrast and saturation 100 %).
+- **Camera *n*** (sensor): the tally of its input: *On air*, *Preview* or *Off air*. Attributes: `iris` (f-number, e.g. 2.8), `focus` (0 near … 100 far; the lens does not report a distance), `zoom` (%), `gain` (dB), `white_balance` (K), `tint`, `shutter` (1/x), `nd_filter` (stops; only cameras with built-in ND filters use it), `detail`, and shading: `lift_`, `gamma_`, `gain_`, `offset_` for `r`, `g`, `b`, `y`, plus `contrast`, `pivot`, `luma_mix`, `hue`, `saturation`. In camera control panel terms: pedestal is `lift_y`, black balance R/B is `lift_r` / `lift_b`, white balance R/B is `gain_r` / `gain_b`. A value the switcher has not reported yet is empty (unknown), never a guessed default.
 
 Detail attributes are kept out of the recorder; the states (fader, tally) and `on_air` are recorded.
 
@@ -178,6 +178,13 @@ data:
   threshold: -20
   ratio: 4
 ```
+
+A camera value is sent together with the values that share its camera parameter
+(white balance with tint, each of lift, gamma, gain and offset as R, G, B and Y,
+hue with saturation, contrast with pivot). When the switcher has not reported
+those yet, `set_camera` sends nothing and asks you to give them too, so a camera
+never jumps to a setting nobody chose. In the tile features, the − / + buttons and
+the paint and shading sliders stay disabled until the switcher has reported the value.
 
 ## Monitor only
 

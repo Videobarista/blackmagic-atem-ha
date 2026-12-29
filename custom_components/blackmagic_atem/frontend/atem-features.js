@@ -37,6 +37,10 @@ const STYLES = `
     font-weight: 600;
     cursor: pointer;
   }
+  button:disabled, input:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
   button.on {
     background: var(--primary-color);
     color: var(--text-primary-color, #fff);
@@ -118,9 +122,13 @@ const F_MARKS = [1.0, 1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2, 3.5, 4.0
   6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22, 25, 29, 32];
 const fMark = (value) => F_MARKS.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a));
 const fLabel = (value) => (value ? `f/${fMark(value)}` : "f/–");
+// A value the switcher has not reported is unknown: controls that step from it
+// stay disabled, so nothing is ever sent from a guessed starting point.
+const known = (value) => value !== null && value !== undefined;
+
 const fStep = (value, direction) => {
   // One third of a stop: the aperture value is 2*log2(f).
-  const av = Math.round(2 * Math.log2(value || 2.8) * 3) / 3 + direction / 3;
+  const av = Math.round(2 * Math.log2(value) * 3) / 3 + direction / 3;
   return Math.min(32, Math.max(1, Math.round(Math.pow(2, Math.max(0, av) / 2) * 100) / 100));
 };
 
@@ -223,6 +231,7 @@ class AtemFeature extends HTMLElement {
     const button = document.createElement("button");
     button.textContent = label;
     if (title) button.title = title;
+    button.atemTitle = title || "";
     button.addEventListener("click", onClick);
     return this.add(button);
   }
@@ -254,7 +263,15 @@ class AtemFeature extends HTMLElement {
   }
 
   setSlider(input, value) {
-    if (!this.busy && value !== null && value !== undefined) input.value = value;
+    if (!this.busy && known(value)) input.value = value;
+  }
+
+  // Enable controls only while the value they start from is known.
+  enable(controls, value) {
+    for (const control of controls) {
+      control.disabled = !known(value);
+      control.title = known(value) ? control.atemTitle || "" : "Waiting for the switcher to report this value";
+    }
   }
 }
 
@@ -368,6 +385,7 @@ class ParamFeature extends AtemFeature {
   }
 
   refreshParam(a) {
+    this.enable([this.input], a[this.key]);
     this.setSlider(this.input, a[this.key]);
     if (!this.busy) this.value.textContent = this.format(a[this.key]);
   }
@@ -448,19 +466,21 @@ class IrisFeature extends AtemFeature {
 
   build() {
     this.text("name", "Iris");
-    this.button("−", () => this.step(-1), "Open one third stop");
+    this.steps = [this.button("−", () => this.step(-1), "Open one third stop")];
     this.value = this.text("value grow");
-    this.button("+", () => this.step(1), "Close one third stop");
+    this.steps.push(this.button("+", () => this.step(1), "Close one third stop"));
     this.button("AUTO", () => this.call("camera_action", { action: "auto_iris" }), "Auto iris");
   }
 
   step(direction) {
+    if (!known(this.attributes.iris)) return;
     const next = fStep(this.attributes.iris, direction);
     this.value.textContent = fLabel(next);
     this.call("set_camera", { iris: next });
   }
 
   refresh(a) {
+    this.enable(this.steps, a.iris);
     if (!this.busy) this.value.textContent = fLabel(a.iris);
   }
 }
@@ -488,19 +508,21 @@ class WhiteBalanceFeature extends AtemFeature {
   build() {
     this.button("AWB", () => this.call("camera_action", { action: "auto_white_balance" }),
       "Auto white balance");
-    this.button("−", () => this.step(-100), "100 K lower");
+    this.steps = [this.button("−", () => this.step(-100), "100 K lower")];
     this.value = this.text("value grow");
-    this.button("+", () => this.step(100), "100 K higher");
+    this.steps.push(this.button("+", () => this.step(100), "100 K higher"));
   }
 
   step(delta) {
-    const next = Math.min(10000, Math.max(2500, (this.attributes.white_balance || 5600) + delta));
+    if (!known(this.attributes.white_balance)) return;
+    const next = Math.min(10000, Math.max(2500, this.attributes.white_balance + delta));
     this.value.textContent = `${next} K`;
     this.call("set_camera", { white_balance: next });
   }
 
   refresh(a) {
-    if (!this.busy) this.value.textContent = a.white_balance ? `${a.white_balance} K` : "– K";
+    this.enable(this.steps, a.white_balance);
+    if (!this.busy) this.value.textContent = known(a.white_balance) ? `${a.white_balance} K` : "– K";
   }
 }
 
@@ -509,19 +531,21 @@ class CameraGainFeature extends AtemFeature {
 
   build() {
     this.text("name", "Gain");
-    this.button("−", () => this.step(-2), "2 dB lower");
+    this.steps = [this.button("−", () => this.step(-2), "2 dB lower")];
     this.value = this.text("value grow");
-    this.button("+", () => this.step(2), "2 dB higher");
+    this.steps.push(this.button("+", () => this.step(2), "2 dB higher"));
   }
 
   step(delta) {
-    const next = Math.min(36, Math.max(-12, (this.attributes.gain ?? 0) + delta));
+    if (!known(this.attributes.gain)) return;
+    const next = Math.min(36, Math.max(-12, this.attributes.gain + delta));
     this.value.textContent = `${next} dB`;
     this.call("set_camera", { gain: next });
   }
 
   refresh(a) {
-    if (!this.busy) this.value.textContent = a.gain === null || a.gain === undefined ? "– dB" : `${a.gain} dB`;
+    this.enable(this.steps, a.gain);
+    if (!this.busy) this.value.textContent = known(a.gain) ? `${a.gain} dB` : "– dB";
   }
 }
 
@@ -530,13 +554,14 @@ class ShutterFeature extends AtemFeature {
 
   build() {
     this.text("name", "Shutter");
-    this.button("−", () => this.step(-1), "Longer shutter");
+    this.steps = [this.button("−", () => this.step(-1), "Longer shutter")];
     this.value = this.text("value grow");
-    this.button("+", () => this.step(1), "Shorter shutter");
+    this.steps.push(this.button("+", () => this.step(1), "Shorter shutter"));
   }
 
   step(direction) {
-    const current = this.attributes.shutter || 50;
+    const current = this.attributes.shutter;
+    if (!known(current)) return;
     const index = SHUTTERS.reduce((best, s, i) =>
       (Math.abs(s - current) < Math.abs(SHUTTERS[best] - current) ? i : best), 0);
     const next = SHUTTERS[Math.min(SHUTTERS.length - 1, Math.max(0, index + direction))];
@@ -545,7 +570,8 @@ class ShutterFeature extends AtemFeature {
   }
 
   refresh(a) {
-    if (!this.busy) this.value.textContent = a.shutter ? `1/${a.shutter}` : "1/–";
+    this.enable(this.steps, a.shutter);
+    if (!this.busy) this.value.textContent = known(a.shutter) ? `1/${a.shutter}` : "1/–";
   }
 }
 
@@ -578,6 +604,7 @@ class NdFeature extends AtemFeature {
 
 // Paint controls as on a camera control panel, one row each:
 // [key, tile label, feature name, min, max, step, neutral value, unit, feature type]
+// The neutral value is for reference only; nothing is sent from it.
 const PAINT = [
   ["lift_y", "Pedestal", "ATEM pedestal", -1, 1, 0.01, 0, "", "atem-pedestal"],
   ["lift_r", "Black R", "ATEM black balance R", -1, 1, 0.01, 0, "", "atem-black-r"],
@@ -593,10 +620,10 @@ class PaintFeature extends AtemFeature {
   build() {
     const [, label, , min, max, step] = this.constructor.spec;
     this.text("name", label);
-    this.button("−", () => this.step(-1), `${label} lower`);
+    this.controls = [this.button("−", () => this.step(-1), `${label} lower`)];
     this.input = this.slider(min, max, step, (v) => this.send(v), (v) => (this.value.textContent = this.format(v)));
     this.value = this.text("value");
-    this.button("+", () => this.step(1), `${label} higher`);
+    this.controls.push(this.input, this.button("+", () => this.step(1), `${label} higher`));
   }
 
   format(value) {
@@ -611,9 +638,10 @@ class PaintFeature extends AtemFeature {
   }
 
   step(direction) {
-    const [key, , , min, max, step, neutral] = this.constructor.spec;
+    const [key, , , min, max, step] = this.constructor.spec;
     // Taps in quick succession count on from the value just sent.
-    const current = this.busy && this._value !== undefined ? this._value : (this.attributes[key] ?? neutral);
+    const current = this.busy && this._value !== undefined ? this._value : this.attributes[key];
+    if (!known(current)) return;
     const next = Math.min(max, Math.max(min, Math.round((Number(current) + direction * step) / step) * step));
     const value = Number(next.toFixed(step >= 1 ? 0 : 2));
     this.input.value = value;
@@ -623,6 +651,7 @@ class PaintFeature extends AtemFeature {
 
   refresh(a) {
     const key = this.constructor.spec[0];
+    this.enable(this.controls, a[key]);
     this.setSlider(this.input, a[key]);
     if (!this.busy) this.value.textContent = this.format(a[key]);
   }
