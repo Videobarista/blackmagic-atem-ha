@@ -8,3 +8,9 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    groups:
+      # Home Assistant and its test plugin must move together, in one pull request.
+      home-assistant:
+        patterns:
+          - "homeassistant"
+          - "pytest-homeassistant"
