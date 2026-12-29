@@ -1,16 +1,20 @@
 version: 2
 updates:
+  # One pull request per ecosystem per month, with everything in it.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "monthly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "monthly"
     groups:
-      # Home Assistant and its test plugin must move together, in one pull request.
-      home-assistant:
+      # Also keeps Home Assistant and its test plugin (pytest-homeassistant) together.
+      python:
         patterns:
-          - "homeassistant"
-          - "pytest-homeassistant"
+          - "*"
