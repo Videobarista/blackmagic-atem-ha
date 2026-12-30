@@ -1,0 +1,53 @@
+name: Release assets
+
+# When a release is published (from the GitHub website), attach a zip of the
+# integration and a signed SLSA provenance file to it, so anyone can check
+# that the zip was built from this repository by this workflow.
+# HACS keeps installing from the repository itself; the zip is extra.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build zip
+    runs-on: ubuntu-latest
+    permissions:
+      # Upload the zip to the release.
+      contents: write
+    outputs:
+      hashes: ${{ steps.hash.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build blackmagic_atem.zip
+        run: |
+          cd custom_components/blackmagic_atem
+          zip -r -X ../../blackmagic_atem.zip . -x "__pycache__/*"
+      - name: Hash
+        id: hash
+        run: echo "hashes=$(sha256sum blackmagic_atem.zip | base64 -w0)" >> "$GITHUB_OUTPUT"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" blackmagic_atem.zip --clobber --repo "$GITHUB_REPOSITORY"
+
+  provenance:
+    name: Provenance
+    needs: [build]
+    permissions:
+      # Read the workflow run, sign with GitHub's identity, attach the file.
+      actions: read
+      id-token: write
+      contents: write
+    # The SLSA generator must be referenced by tag (it verifies its own version).
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: ${{ needs.build.outputs.hashes }}
+      upload-assets: true
