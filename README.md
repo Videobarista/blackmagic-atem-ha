@@ -1,7 +1,6 @@
 # Blackmagic ATEM for Home Assistant
 
-<!-- ha-marketplace:exclude-start -->
-⭐ **Using or liking this integration? Give it a star on GitHub**, it helps other ATEM users find it.
+⭐ **Using or liking this integration? Give it a star on [GitHub](https://github.com/Videobarista/blackmagic-atem-ha)**, it helps other ATEM users find it.
 
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Ruff workflow](https://github.com/Videobarista/blackmagic-atem-ha/actions/workflows/ruff.yml/badge.svg?branch=main)](https://github.com/Videobarista/blackmagic-atem-ha/actions/workflows/ruff.yml)
@@ -18,6 +17,7 @@
 
 ## Installation
 
+<!-- ha-marketplace:exclude-start -->
 [![Open in the Home Assistant Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Videobarista&repository=blackmagic-atem-ha&category=integration)
 
 1. Click the button, or go to Settings → **Marketplace** and search for **Blackmagic ATEM** (before Home Assistant 2026.11: search for it in HACS).
