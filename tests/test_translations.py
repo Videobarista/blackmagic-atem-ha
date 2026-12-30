@@ -41,11 +41,27 @@ def _placeholders(text: str) -> set[str]:
     return {field for _, field, _, _ in string.Formatter().parse(text) if field}
 
 
+def _resolve(data: Any) -> Any:
+    """The strings file with its [%key:...%] references filled in, as en.json has it."""
+    if isinstance(data, dict):
+        return {key: _resolve(value) for key, value in data.items()}
+    match = re.fullmatch(rf"\[%key:component::{DOMAIN}::([a-z0-9_:]+)%\]", data)
+    if not match:
+        return data
+    value: Any = STRINGS
+    for part in match.group(1).split("::"):
+        value = value[part]
+    assert not value.startswith("[%key:"), "references go one level deep"
+    return value
+
+
 def test_translation_files_match() -> None:
     """English is the strings file; Dutch has every key and the same placeholders."""
     english = json.loads((INTEGRATION / "translations" / "en.json").read_text(encoding="utf-8"))
     dutch = json.loads((INTEGRATION / "translations" / "nl.json").read_text(encoding="utf-8"))
-    assert english == STRINGS
+    # Home Assistant reads en.json at runtime, so it holds the text, not references.
+    assert "[%key:" not in json.dumps(english)
+    assert english == _resolve(STRINGS)
     assert _keys(dutch) == _keys(STRINGS)
 
     def walk(en: Any, nl: Any, path: str) -> None:
@@ -55,7 +71,7 @@ def test_translation_files_match() -> None:
         else:
             assert _placeholders(en) == _placeholders(nl), path
 
-    walk(STRINGS, dutch, "")
+    walk(english, dutch, "")
 
 
 def test_icons_match_translation_keys() -> None:

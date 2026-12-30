@@ -22,24 +22,24 @@
         "title": "Sections",
         "description": "Choose which parts of the switcher get entities. Media, audio and camera are off by default, so a big switcher does not flood Home Assistant. Connection, model, IP address, power supplies, video mode, mixer messages, inputs on air, and on air/record with their status are always there. You can change this later under Configure or Reconfigure.",
         "data": {
-          "sections": "Sections",
-          "monitor_only": "Monitor only"
+          "sections": "[%key:component::blackmagic_atem::config::step::reconfigure::data::sections%]",
+          "monitor_only": "[%key:component::blackmagic_atem::config::step::reconfigure::data::monitor_only%]"
         },
         "data_description": {
-          "monitor_only": "Show everything the switcher does, but never control it: controls become read-only sensors and actions are refused."
+          "monitor_only": "[%key:component::blackmagic_atem::config::step::reconfigure::data_description::monitor_only%]"
         }
       },
       "reconfigure": {
         "title": "Reconfigure the switcher",
         "data": {
-          "host": "Host",
-          "port": "Port",
+          "host": "[%key:component::blackmagic_atem::config::step::user::data::host%]",
+          "port": "[%key:component::blackmagic_atem::config::step::user::data::port%]",
           "sections": "Sections",
           "monitor_only": "Monitor only"
         },
         "data_description": {
-          "host": "IP address or host name of the switcher.",
-          "port": "ATEM control port. Only change this when a proxy sits in between.",
+          "host": "[%key:component::blackmagic_atem::config::step::user::data_description::host%]",
+          "port": "[%key:component::blackmagic_atem::config::step::user::data_description::port%]",
           "monitor_only": "Show everything the switcher does, but never control it: controls become read-only sensors and actions are refused."
         },
         "description": "Change the address or the sections. The integration reloads after saving."
@@ -74,23 +74,23 @@
         "title": "Sections",
         "description": "Choose which parts of the switcher get entities. The integration reloads after saving.",
         "data": {
-          "sections": "Sections",
-          "monitor_only": "Monitor only"
+          "sections": "[%key:component::blackmagic_atem::config::step::reconfigure::data::sections%]",
+          "monitor_only": "[%key:component::blackmagic_atem::config::step::reconfigure::data::monitor_only%]"
         },
         "data_description": {
-          "monitor_only": "Show everything the switcher does, but never control it: controls become read-only sensors and actions are refused."
+          "monitor_only": "[%key:component::blackmagic_atem::config::step::reconfigure::data_description::monitor_only%]"
         }
       },
       "cameras": {
         "title": "Cameras",
-        "description": "Choose the cameras. Camera 1 is the camera on input 1; the switcher passes camera control to Blackmagic cameras over the SDI return (HDMI on ATEM Mini models). Each camera gets one entity: its tally (on air, preview, off air), with iris, focus, zoom, gain, white balance, shutter, ND filter, detail and shading as attributes, set with the Set camera action or the camera's tile features.",
+        "description": "[%key:component::blackmagic_atem::config::step::cameras::description%]",
         "data": {
-          "cameras": "Cameras"
+          "cameras": "[%key:component::blackmagic_atem::config::step::cameras::data::cameras%]"
         }
       }
     },
     "error": {
-      "no_cameras": "Choose at least one camera."
+      "no_cameras": "[%key:component::blackmagic_atem::config::error::no_cameras%]"
     }
   },
   "selector": {
