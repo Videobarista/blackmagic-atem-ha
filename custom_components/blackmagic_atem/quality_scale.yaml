@@ -39,3 +39,110 @@ rules:
       (test-before-configure); only a switcher that was never reached makes
       setup retry.
   unique-config-entry: done
+
+  # Silver
+  action-exceptions:
+    status: done
+    comment: >-
+      Actions and controls raise translated errors: ServiceValidationError for
+      input the switcher cannot take (classic audio without dynamics, a delay
+      above the input's maximum, a camera value that is not known yet, monitor
+      only, wrong target) and HomeAssistantError when the switcher is not
+      connected. Refusals the switcher itself gives during normal operation
+      ("DVE unavailable") go to the Mixer message sensor instead.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: done
+    comment: README "Configuration" lists the options (sections, monitor only, cameras).
+  docs-installation-parameters:
+    status: done
+    comment: README "Configuration" explains host and port.
+  entity-unavailable:
+    status: done
+    comment: >-
+      Entities are unavailable while the session is down. The Connection
+      binary sensor, the model and the IP address stay available, so the
+      device page shows the switcher as off instead of a page of errors.
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: One info line when the switcher goes away and one when it is back; retries log at debug.
+  parallel-updates:
+    status: done
+    comment: PARALLEL_UPDATES = 0 in every platform; nothing is polled and commands are queued per session.
+  reauthentication-flow:
+    status: exempt
+    comment: The ATEM protocol has no password or other credentials.
+  test-coverage:
+    status: done
+    comment: Above 95 % (measured in the Tests workflow).
+
+  # Gold
+  devices:
+    status: done
+    comment: One device per switcher with model, protocol version and serial number.
+  diagnostics:
+    status: done
+    comment: Capabilities, live state and counters; the address and unique id are redacted.
+  discovery-update-info:
+    status: done
+    comment: >-
+      A discovered switcher at a new address updates the entry, but only after
+      the new address confirms the switcher's unique id.
+  discovery:
+    status: done
+    comment: Zeroconf (_blackmagic._tcp) through Home Assistant's own discovery.
+  docs-data-update:
+    status: done
+    comment: README "How data is updated" (push, bundled writes, reconnects).
+  docs-examples:
+    status: done
+    comment: README tiles, dashboard and automation examples.
+  docs-known-limitations:
+    status: done
+  docs-supported-devices:
+    status: done
+  docs-supported-functions:
+    status: done
+    comment: README "What you get" and "All entities and attributes in detail".
+  docs-troubleshooting:
+    status: done
+  docs-use-cases:
+    status: done
+  dynamic-devices:
+    status: exempt
+    comment: >-
+      One device per switcher. Parts that appear later (macros, inputs after a
+      layout change) become entities of that device without a restart.
+  entity-category:
+    status: done
+    comment: Connection, power supplies, model, video mode and IP address are diagnostic; multiview windows are configuration.
+  entity-device-class:
+    status: done
+  entity-disabled-by-default:
+    status: done
+    comment: Multiview windows (many of them, rarely needed) are disabled by default.
+  entity-translations:
+    status: done
+    comment: >-
+      Every entity has a translation key (English and Dutch). Parts that come
+      from the switcher (input, macro and camera names) are placeholders and
+      follow renames.
+  exception-translations: done
+  icon-translations:
+    status: done
+    comment: All icons, including state icons, are in icons.json.
+  reconfiguration-flow:
+    status: done
+    comment: Host, port, sections, monitor only and cameras can be changed in a reconfigure flow.
+  repair-issues:
+    status: exempt
+    comment: >-
+      Nothing needs the user's action: a new address is picked up by discovery,
+      a switched-off switcher is a normal state, and a layout change reloads
+      the entry by itself.
+  stale-devices:
+    status: exempt
+    comment: >-
+      One device per switcher, removed with its entry. Entities of parts that
+      are gone (a section switched off, a removed layout part) are removed.

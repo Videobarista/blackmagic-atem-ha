@@ -51,12 +51,8 @@ def build_entities(hub: AtemHub) -> list[SwitchEntity]:
 class FadeToBlackSwitch(AtemEntity, SwitchEntity):
     """On = the M/E is (fading to) black."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:television-off"
-
     def __init__(self, hub: AtemHub, me: int) -> None:
-        super().__init__(hub, f"me{me + 1}_fade_to_black", f"ME{me + 1} Fade to black")
+        super().__init__(hub, f"me{me + 1}_fade_to_black", "fade_to_black", {"me": str(me + 1)})
         self._me = me
         self._listen = (("ftb", me), ("video_mode",))
         hub.anchors[self.unique_id] = self
@@ -97,12 +93,10 @@ class FadeToBlackSwitch(AtemEntity, SwitchEntity):
 class KeyerSwitch(AtemEntity, SwitchEntity):
     """An upstream keyer on air."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:layers"
-
     def __init__(self, hub: AtemHub, me: int, keyer: int) -> None:
-        super().__init__(hub, f"me{me + 1}_key{keyer + 1}", f"ME{me + 1} Key {keyer + 1}")
+        super().__init__(
+            hub, f"me{me + 1}_key{keyer + 1}", "keyer", {"me": str(me + 1), "key": str(keyer + 1)}
+        )
         self._me = me
         self._keyer = keyer
         self._listen = (("keyer", me, keyer),)
@@ -124,12 +118,8 @@ class KeyerSwitch(AtemEntity, SwitchEntity):
 class DskSwitch(AtemEntity, SwitchEntity):
     """A downstream keyer on air."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:layers-outline"
-
     def __init__(self, hub: AtemHub, dsk: int) -> None:
-        super().__init__(hub, f"dsk{dsk + 1}", f"DSK {dsk + 1}")
+        super().__init__(hub, f"dsk{dsk + 1}", "dsk", {"dsk": str(dsk + 1)})
         self._dsk = dsk
         self._listen = (("dsk", dsk),)
 
@@ -150,10 +140,8 @@ class DskSwitch(AtemEntity, SwitchEntity):
 class StreamingSwitch(AtemEntity, SwitchEntity):
     """Start or stop streaming (On Air), with the stream settings stored in the switcher."""
 
-    _attr_icon = "mdi:broadcast"
-
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "streaming_switch", "On air (streaming)")
+        super().__init__(hub, "streaming_switch", "streaming_switch")
         self._listen = (("streaming",),)
 
     @property
@@ -180,10 +168,8 @@ class StreamingSwitch(AtemEntity, SwitchEntity):
 class RecordingSwitch(AtemEntity, SwitchEntity):
     """Start or stop recording to the switcher's disk."""
 
-    _attr_icon = "mdi:record-rec"
-
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "recording_switch", "Record")
+        super().__init__(hub, "recording_switch", "recording_switch")
         self._listen = (("recording",),)
 
     @property

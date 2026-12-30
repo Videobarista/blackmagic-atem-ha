@@ -12,13 +12,16 @@
     "@Videobarista"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "dependencies": [],
   "documentation": "https://github.com/Videobarista/blackmagic-atem-ha",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Videobarista/blackmagic-atem-ha/issues",
   "requirements": [],
-  "version": "2.4.2",
+  "version": "2.5.1",
   "zeroconf": [
     "_switcher_ctrl._udp.local.",
     {

@@ -219,6 +219,11 @@ async def test_new_macro_adds_button(
     client.push("MPrp", struct.pack(">HBBHH", 9, 1, 0, len(name), 0) + name)
     await flush(hass)
     assert hass.states.get(entity_id(hass, "button", "macro10")).name.endswith("Macro 010 Opening")
+    # A rename on the switcher renames the button right away.
+    name = b"Intro"
+    client.push("MPrp", struct.pack(">HBBHH", 0, 1, 0, len(name), 0) + name)
+    await flush(hass)
+    assert hass.states.get(entity_id(hass, "button", "macro1")).name.endswith("Macro 001 Intro")
     # Deleted again: the button stays but is unavailable.
     client.push("MPrp", struct.pack(">HBBHH", 9, 0, 0, 0, 0))
     await flush(hass)
@@ -393,6 +398,9 @@ async def test_diagnostics(hass: HomeAssistant, mock_config_entry: MockConfigEnt
     assert data["entry"]["data"]["host"] == "**REDACTED**"
     assert data["capabilities"]["mix_effects"] == 1
     assert data["connected"] is True
+    # Neither the address nor the switcher's id appears anywhere.
+    assert "192.0.2.10" not in str(data)
+    assert MINI_UID not in str(data)
 
 
 async def test_unload(hass: HomeAssistant, mock_config_entry: MockConfigEntry) -> None:
@@ -756,8 +764,9 @@ async def test_rates_as_attributes(hass: HomeAssistant, mock_config_entry: MockC
     client.push("TrSS", bytes([0, 4, 1, 4, 1]))
     await flush(hass)
     assert hass.states.get(style_id).attributes["rate"] is None
-    with pytest.raises(ServiceValidationError):
+    with pytest.raises(ServiceValidationError) as error:
         await call(hass, "set_rates", style_id, transition_rate=30)
+    assert error.value.translation_key == "no_transition_rate"
     # Wrong target, nothing to set, an entity of another integration.
     with pytest.raises(ServiceValidationError):
         await call(hass, "set_audio", style_id, fader=0)
@@ -828,10 +837,13 @@ async def test_audio_strip_fairlight(hass: HomeAssistant) -> None:
     await call(hass, "set_audio", mic, delay=4)
     assert client.sent[-1] == commands.fairlight_source(1301, -65280, delay=4)
     sent = len(client.sent)
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(ServiceValidationError) as error:
         await call(hass, "set_audio", mic, delay=9)
-    with pytest.raises(HomeAssistantError):
+    assert error.value.translation_key == "delay_too_long"
+    assert error.value.translation_placeholders == {"max_delay": "8"}
+    with pytest.raises(ServiceValidationError) as error:
         await call(hass, "set_audio", strip, delay=1)
+    assert error.value.translation_key == "no_delay"
     assert len(client.sent) == sent
     await call(hass, "set_compressor", strip, enabled=True, threshold=-20, ratio=4, attack=5)
     assert client.sent[-1] == commands.fairlight_compressor(
@@ -870,11 +882,30 @@ async def test_audio_strip_classic(hass: HomeAssistant) -> None:
     assert client.sent[-1] == commands.classic_audio(1, gain=16423)
     await call(hass, "set_audio", strip, fader=-60, pan=20)
     assert client.sent[-1] == commands.classic_audio(1, gain=0, balance=2000)
-    for service, data in (("set_audio", {"gain": 3}), ("set_compressor", {"enabled": True})):
-        with pytest.raises(ServiceValidationError):
+    refusals = (
+        ("set_audio", {"gain": 3}, "classic_audio_fader_pan_only"),
+        ("set_compressor", {"enabled": True}, "classic_audio_no_dynamics"),
+        ("set_limiter", {"enabled": True}, "classic_audio_no_dynamics"),
+        ("set_expander", {"enabled": True}, "classic_audio_no_dynamics"),
+    )
+    for service, data, key in refusals:
+        with pytest.raises(ServiceValidationError) as error:
             await call(hass, service, strip, **data)
-    with pytest.raises(ServiceValidationError):
-        await call(hass, "set_limiter", strip, enabled=True)
+        assert error.value.translation_key == key
+
+
+async def test_monitor_only_names_follow_renames(hass: HomeAssistant) -> None:
+    """Monitor only: the read-only strip and AFV sensors follow a rename too."""
+    client = await setup(hass, audio_entry(monitor_only=True))
+    strip = entity_id(hass, "sensor", "audio_1_255_fader")
+    afv = entity_id(hass, "sensor", "audio_1_255")
+    assert hass.states.get(strip).name == "ATEM Audio Input 1 R"
+    assert hass.states.get(afv).name == "ATEM Audio Input 1 R AFV"
+    assert hass.states.get(afv).state == "afv"
+    client.push("InPr", struct.pack(">H", 1) + b"Presenter".ljust(20, b"\0") + b"PRES")
+    await flush(hass)
+    assert hass.states.get(strip).name == "ATEM Audio Presenter R"
+    assert hass.states.get(afv).name == "ATEM Audio Presenter R AFV"
 
 
 def camera_entry(cameras: list[str], **options: Any) -> MockConfigEntry:

@@ -1,12 +1,189 @@
 {
   "entity": {
+    "binary_sensor": {
+      "dsk": {
+        "default": "mdi:layers-outline",
+        "state": {
+          "off": "mdi:layers-off-outline"
+        }
+      },
+      "fade_to_black": {
+        "default": "mdi:television-off"
+      },
+      "in_transition": {
+        "default": "mdi:transition-masked"
+      },
+      "keyer": {
+        "default": "mdi:layers",
+        "state": {
+          "off": "mdi:layers-off-outline"
+        }
+      },
+      "recording_switch": {
+        "default": "mdi:record-rec",
+        "state": {
+          "off": "mdi:record"
+        }
+      },
+      "streaming_switch": {
+        "default": "mdi:broadcast",
+        "state": {
+          "off": "mdi:broadcast-off"
+        }
+      }
+    },
+    "button": {
+      "macro": {
+        "default": "mdi:script-text-play"
+      },
+      "macro_stop": {
+        "default": "mdi:stop"
+      },
+      "me_auto": {
+        "default": "mdi:transition"
+      },
+      "me_cut": {
+        "default": "mdi:content-cut"
+      }
+    },
+    "number": {
+      "audio_strip": {
+        "default": "mdi:tune-vertical-variant"
+      }
+    },
+    "select": {
+      "audio_mix": {
+        "default": "mdi:volume-source",
+        "state": {
+          "off": "mdi:volume-off",
+          "on": "mdi:volume-high"
+        }
+      },
+      "aux": {
+        "default": "mdi:video-input-component"
+      },
+      "me_preview": {
+        "default": "mdi:television-guide"
+      },
+      "me_program": {
+        "default": "mdi:television-play"
+      },
+      "media_player": {
+        "default": "mdi:image-multiple"
+      },
+      "multiview_window": {
+        "default": "mdi:view-grid"
+      },
+      "transition_style": {
+        "default": "mdi:transition"
+      }
+    },
     "sensor": {
+      "address": {
+        "default": "mdi:ip-network"
+      },
+      "audio_mix": {
+        "default": "mdi:volume-source",
+        "state": {
+          "off": "mdi:volume-off",
+          "on": "mdi:volume-high"
+        }
+      },
+      "audio_strip": {
+        "default": "mdi:tune-vertical-variant"
+      },
+      "aux": {
+        "default": "mdi:video-input-component"
+      },
       "camera_tally": {
         "default": "mdi:video",
         "state": {
           "on_air": "mdi:record-circle",
           "preview": "mdi:eye",
           "off_air": "mdi:video-off-outline"
+        }
+      },
+      "inputs_on_air": {
+        "default": "mdi:television-classic"
+      },
+      "macro_running": {
+        "default": "mdi:script-text-play-outline"
+      },
+      "me_preview": {
+        "default": "mdi:television-guide"
+      },
+      "me_program": {
+        "default": "mdi:television-play"
+      },
+      "media_player": {
+        "default": "mdi:image-multiple"
+      },
+      "mixer_message": {
+        "default": "mdi:message-alert-outline"
+      },
+      "model": {
+        "default": "mdi:video-switch"
+      },
+      "multiview_window": {
+        "default": "mdi:view-grid"
+      },
+      "recording": {
+        "default": "mdi:record-rec",
+        "state": {
+          "idle": "mdi:record"
+        }
+      },
+      "recording_time_left": {
+        "default": "mdi:timer-sand"
+      },
+      "stream_bitrate": {
+        "default": "mdi:speedometer"
+      },
+      "stream_cache": {
+        "default": "mdi:tray-full"
+      },
+      "stream_started": {
+        "default": "mdi:timer-play-outline"
+      },
+      "streaming": {
+        "default": "mdi:broadcast",
+        "state": {
+          "idle": "mdi:broadcast-off"
+        }
+      },
+      "transition_style": {
+        "default": "mdi:transition"
+      },
+      "video_mode": {
+        "default": "mdi:video-high-definition"
+      }
+    },
+    "switch": {
+      "dsk": {
+        "default": "mdi:layers-outline",
+        "state": {
+          "off": "mdi:layers-off-outline"
+        }
+      },
+      "fade_to_black": {
+        "default": "mdi:television-off"
+      },
+      "keyer": {
+        "default": "mdi:layers",
+        "state": {
+          "off": "mdi:layers-off-outline"
+        }
+      },
+      "recording_switch": {
+        "default": "mdi:record-rec",
+        "state": {
+          "off": "mdi:record"
+        }
+      },
+      "streaming_switch": {
+        "default": "mdi:broadcast",
+        "state": {
+          "off": "mdi:broadcast-off"
         }
       }
     }

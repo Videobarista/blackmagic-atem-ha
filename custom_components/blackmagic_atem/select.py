@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -16,7 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AtemConfigEntry
 from .atem import CLASSIC_MIX_OPTIONS, FAIRLIGHT_MIX_OPTIONS, TRANSITION_STYLES, commands
 from .const import DOMAIN, SECTION_AUDIO, SECTION_MEDIA, SECTION_SWITCHING
-from .entity import AtemEntity, channel_label, number, rate_duration, section_name
+from .entity import AtemEntity, channel_label, number, rate_duration
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -61,8 +62,6 @@ def build_entities(hub: AtemHub) -> list[SelectEntity]:
 class AtemSourceSelect(AtemEntity, SelectEntity):
     """A dropdown of sources for one output."""
 
-    _section = SECTION_SWITCHING
-
     def _source_ids(self) -> list[int]:
         raise NotImplementedError
 
@@ -99,11 +98,10 @@ class MeSourceSelect(AtemSourceSelect):
     """Program or preview bus of an M/E."""
 
     def __init__(self, hub: AtemHub, me: int, bus: str) -> None:
-        super().__init__(hub, f"me{me + 1}_{bus}", f"ME{me + 1} {bus.capitalize()}")
+        super().__init__(hub, f"me{me + 1}_{bus}", f"me_{bus}", {"me": str(me + 1)})
         self._me = me
         self._bus = bus
         self._listen = ((bus, me), ("sources",))
-        self._attr_icon = "mdi:television-play" if bus == "program" else "mdi:television-guide"
 
     def _source_ids(self) -> list[int]:
         return self.hub.caps.me_sources.get(self._me, [])
@@ -120,10 +118,8 @@ class MeSourceSelect(AtemSourceSelect):
 class AuxSelect(AtemSourceSelect):
     """An aux output."""
 
-    _attr_icon = "mdi:video-input-component"
-
     def __init__(self, hub: AtemHub, aux: int) -> None:
-        super().__init__(hub, f"aux{aux + 1}", f"AUX {number(aux)}")
+        super().__init__(hub, f"aux{aux + 1}", "aux", {"aux": number(aux)})
         self._aux = aux
         self._listen = (("aux", aux), ("sources",))
 
@@ -140,14 +136,15 @@ class AuxSelect(AtemSourceSelect):
 class MultiviewSelect(AtemSourceSelect):
     """A multiview window (disabled by default: many of them, rarely needed)."""
 
-    _attr_icon = "mdi:view-grid"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
 
     def __init__(self, hub: AtemHub, multiviewer: int, window: int) -> None:
         super().__init__(
             hub,
             f"mv{multiviewer + 1}_window{window + 1}",
-            f"Multiview {multiviewer + 1} Window {number(window)}",
+            "multiview_window",
+            {"multiview": str(multiviewer + 1), "window": number(window)},
         )
         self._key: tuple[Any, ...] = (multiviewer, window)
         self._multiviewer = multiviewer
@@ -167,14 +164,11 @@ class MultiviewSelect(AtemSourceSelect):
 class AudioMixSelect(AtemEntity, SelectEntity):
     """Audio channel off, on or audio follow video (AFV)."""
 
-    _section = SECTION_AUDIO
-
-    _attr_icon = "mdi:volume-source"
-    _attr_translation_key = "audio_mix"
+    _fixed_options = True  # off, on, afv: translated states
 
     def __init__(self, hub: AtemHub, channel: dict[str, Any]) -> None:
-        super().__init__(hub, channel["key"], f"Audio {channel['label']} AFV")
         self._channel_key = channel["key"]
+        super().__init__(hub, channel["key"], "audio_mix", {"input": channel["label"]})
         self._kind = channel["kind"]
         self._index = channel["index"]
         self._source = channel["source"]
@@ -185,11 +179,9 @@ class AudioMixSelect(AtemEntity, SelectEntity):
         else:
             self._listen = (("audio", self._index, self._source), *names)
 
-    @property
-    def name(self) -> str:
+    def _name_placeholders(self) -> dict[str, str]:
         """'Audio <input name> AFV', following renames on the switcher."""
-        label = channel_label(self.hub, self._channel_key)
-        return section_name(SECTION_AUDIO, f"Audio {label} AFV")
+        return {"input": channel_label(self.hub, self._channel_key)}
 
     @property
     def current_option(self) -> str | None:
@@ -218,12 +210,10 @@ class AudioMixSelect(AtemEntity, SelectEntity):
 class MediaPlayerSelect(AtemEntity, SelectEntity):
     """What a media player holds: a still or a clip from the media pool."""
 
-    _section = SECTION_MEDIA
-
-    _attr_icon = "mdi:image-multiple"
-
     def __init__(self, hub: AtemHub, player: int) -> None:
-        super().__init__(hub, f"media_player{player + 1}", f"Media player {player + 1}")
+        super().__init__(
+            hub, f"media_player{player + 1}", "media_player", {"player": str(player + 1)}
+        )
         self._player = player
         self._listen = (("media_player", player), ("media_pool",))
 
@@ -263,14 +253,11 @@ class MediaPlayerSelect(AtemEntity, SelectEntity):
 class TransitionStyleSelect(AtemEntity, SelectEntity):
     """Transition style of an M/E: the styles this switcher has (mix, dip, wipe, DVE, stinger)."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:transition"
-    _attr_translation_key = "transition_style"
+    _fixed_options = True  # the styles: translated states
 
     def __init__(self, hub: AtemHub, me: int) -> None:
         # New key: the sensor of earlier versions is removed, not reused.
-        super().__init__(hub, f"me{me + 1}_style", f"ME{me + 1} Transition style")
+        super().__init__(hub, f"me{me + 1}_style", "transition_style", {"me": str(me + 1)})
         self._me = me
         self._listen = (("transition", me), ("video_mode",))
         self._attr_options = [TRANSITION_STYLES[style] for style in hub.caps.transition_styles]
@@ -310,9 +297,7 @@ class TransitionStyleSelect(AtemEntity, SelectEntity):
             style = self.hub.client.state.transition_style.get(self._me)
             if style not in _RATE_STYLES:
                 raise ServiceValidationError(
-                    translation_domain=DOMAIN,
-                    translation_key="not_supported",
-                    translation_placeholders={"what": "a rate for this transition style"},
+                    translation_domain=DOMAIN, translation_key="no_transition_rate"
                 )
             to_send.append(commands.transition_rate(self._me, style, transition_rate))
         if fade_to_black_rate is not None:

@@ -44,7 +44,7 @@ class ConnectionSensor(AtemEntity, BinarySensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "connection", "Connection")
+        super().__init__(hub, "connection", "connection")
 
     @property
     def available(self) -> bool:
@@ -64,8 +64,12 @@ class PowerSupplySensor(AtemEntity, BinarySensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, hub: AtemHub, supply: int, supplies: int) -> None:
-        name = "Power supply" if supplies == 1 else f"Power supply {supply + 1}"
-        super().__init__(hub, f"power_supply{supply + 1}", name)
+        if supplies == 1:
+            super().__init__(hub, f"power_supply{supply + 1}", "power_supply")
+        else:
+            super().__init__(
+                hub, f"power_supply{supply + 1}", "power_supply_n", {"supply": str(supply + 1)}
+            )
         self._bit = 1 << supply
         self._listen = (("power",),)
 
@@ -79,13 +83,10 @@ class PowerSupplySensor(AtemEntity, BinarySensorEntity):
 class InTransitionSensor(AtemEntity, BinarySensorEntity):
     """An M/E is running a transition (auto, or the T-bar moved)."""
 
-    _section = SECTION_SWITCHING
-
     _attr_device_class = BinarySensorDeviceClass.RUNNING
-    _attr_icon = "mdi:transition-masked"
 
     def __init__(self, hub: AtemHub, me: int) -> None:
-        super().__init__(hub, f"me{me + 1}_in_transition", f"ME{me + 1} In transition")
+        super().__init__(hub, f"me{me + 1}_in_transition", "in_transition", {"me": str(me + 1)})
         self._me = me
         self._listen = (("transition", me),)
 

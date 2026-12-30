@@ -23,15 +23,6 @@ SECTION_AUDIO = "audio"
 SECTION_CAMERA = "camera"
 ALL_SECTIONS = [SECTION_SWITCHING, SECTION_MEDIA, SECTION_AUDIO, SECTION_CAMERA]
 DEFAULT_SECTIONS = [SECTION_SWITCHING]
-# Entity names start with their section, so the device page lists each
-# section's entities together (Home Assistant sorts them by name).
-SECTION_NAMES = {
-    SECTION_SWITCHING: "Switching",
-    SECTION_MEDIA: "Media",
-    SECTION_AUDIO: "Audio",
-    SECTION_CAMERA: "Camera",
-}
-
 # Reconnect back-off while a switcher is off or unreachable (seconds).
 RECONNECT_MIN_DELAY = 2.0
 RECONNECT_MAX_DELAY = 60.0

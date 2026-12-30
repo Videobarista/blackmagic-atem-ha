@@ -120,8 +120,162 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Verbinding"
+      },
+      "dsk": {
+        "name": "Switching DSK {dsk}"
+      },
+      "fade_to_black": {
+        "name": "Switching ME{me} Fade to black"
+      },
+      "in_transition": {
+        "name": "Switching ME{me} In overgang"
+      },
+      "keyer": {
+        "name": "Switching ME{me} Key {key}"
+      },
+      "power_supply": {
+        "name": "Voeding"
+      },
+      "power_supply_n": {
+        "name": "Voeding {supply}"
+      },
+      "recording_switch": {
+        "name": "Opnemen"
+      },
+      "streaming_switch": {
+        "name": "On air (streamen)"
+      }
+    },
+    "button": {
+      "macro": {
+        "name": "Switching Macro {macro}"
+      },
+      "macro_stop": {
+        "name": "Switching Macro stoppen"
+      },
+      "me_auto": {
+        "name": "Switching ME{me} Auto"
+      },
+      "me_cut": {
+        "name": "Switching ME{me} Cut"
+      }
+    },
+    "number": {
+      "audio_strip": {
+        "name": "Audio {input}"
+      }
+    },
+    "select": {
+      "audio_mix": {
+        "name": "Audio {input} AFV",
+        "state": {
+          "off": "Uit",
+          "on": "Aan",
+          "afv": "AFV"
+        }
+      },
+      "aux": {
+        "name": "Switching AUX {aux}"
+      },
+      "me_preview": {
+        "name": "Switching ME{me} Preview"
+      },
+      "me_program": {
+        "name": "Switching ME{me} Program"
+      },
+      "media_player": {
+        "name": "Mediaspeler {player}"
+      },
+      "multiview_window": {
+        "name": "Switching Multiview {multiview} venster {window}"
+      },
+      "transition_style": {
+        "name": "Switching ME{me} Overgangsstijl",
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger"
+        }
+      }
+    },
     "sensor": {
+      "address": {
+        "name": "IP-adres"
+      },
+      "audio_mix": {
+        "name": "Audio {input} AFV",
+        "state": {
+          "off": "Uit",
+          "on": "Aan",
+          "afv": "AFV"
+        }
+      },
+      "audio_strip": {
+        "name": "Audio {input}"
+      },
+      "aux": {
+        "name": "Switching AUX {aux}"
+      },
+      "camera_tally": {
+        "name": "Camera {camera}",
+        "state": {
+          "on_air": "On air",
+          "preview": "Preview",
+          "off_air": "Off air"
+        }
+      },
+      "inputs_on_air": {
+        "name": "Ingang on air"
+      },
+      "macro_running": {
+        "name": "Switching Lopende macro"
+      },
+      "me_preview": {
+        "name": "Switching ME{me} Preview"
+      },
+      "me_program": {
+        "name": "Switching ME{me} Program"
+      },
+      "media_player": {
+        "name": "Mediaspeler {player}"
+      },
+      "mixer_message": {
+        "name": "Mixermelding"
+      },
+      "model": {
+        "name": "Model"
+      },
+      "multiview_window": {
+        "name": "Switching Multiview {multiview} venster {window}"
+      },
+      "recording": {
+        "name": "Opname",
+        "state": {
+          "idle": "Inactief",
+          "recording": "Neemt op",
+          "stopping": "Stoppen",
+          "unknown": "Onbekend"
+        }
+      },
+      "recording_time_left": {
+        "name": "Resterende opnametijd"
+      },
+      "stream_bitrate": {
+        "name": "Streambitrate"
+      },
+      "stream_cache": {
+        "name": "Streamcache gebruikt"
+      },
+      "stream_started": {
+        "name": "Streamt sinds"
+      },
       "streaming": {
+        "name": "Streaming",
         "state": {
           "idle": "Inactief",
           "connecting": "Verbinden",
@@ -130,22 +284,8 @@
           "unknown": "Onbekend"
         }
       },
-      "recording": {
-        "state": {
-          "idle": "Inactief",
-          "recording": "Neemt op",
-          "stopping": "Stoppen",
-          "unknown": "Onbekend"
-        }
-      },
-      "audio_mix": {
-        "state": {
-          "off": "Uit",
-          "on": "Aan",
-          "afv": "AFV"
-        }
-      },
       "transition_style": {
+        "name": "Switching ME{me} Overgangsstijl",
         "state": {
           "mix": "Mix",
           "dip": "Dip",
@@ -154,30 +294,25 @@
           "stinger": "Stinger"
         }
       },
-      "camera_tally": {
-        "state": {
-          "on_air": "On air",
-          "preview": "Preview",
-          "off_air": "Off air"
-        }
+      "video_mode": {
+        "name": "Videomodus"
       }
     },
-    "select": {
-      "audio_mix": {
-        "state": {
-          "off": "Uit",
-          "on": "Aan",
-          "afv": "AFV"
-        }
+    "switch": {
+      "dsk": {
+        "name": "Switching DSK {dsk}"
       },
-      "transition_style": {
-        "state": {
-          "mix": "Mix",
-          "dip": "Dip",
-          "wipe": "Wipe",
-          "dve": "DVE",
-          "stinger": "Stinger"
-        }
+      "fade_to_black": {
+        "name": "Switching ME{me} Fade to black"
+      },
+      "keyer": {
+        "name": "Switching ME{me} Key {key}"
+      },
+      "recording_switch": {
+        "name": "Opnemen"
+      },
+      "streaming_switch": {
+        "name": "On air (streamen)"
       }
     }
   },
@@ -194,9 +329,6 @@
     "monitor_only_action": {
       "message": "{entity_id} hoort bij een mixer die op alleen meekijken staat."
     },
-    "not_supported": {
-      "message": "Niet mogelijk: {what}."
-    },
     "wrong_target": {
       "message": "{entity_id} past niet bij de actie {action}."
     },
@@ -211,6 +343,21 @@
     },
     "camera_values_unknown": {
       "message": "De mixer heeft {values} van deze camera nog niet doorgegeven. Geef {values} ook op, zodat er geen instelling verandert waar je niet om vroeg."
+    },
+    "classic_audio_fader_pan_only": {
+      "message": "De klassieke audiomixer heeft alleen fader en pan: gain, delay, EQ en make-up vragen een Fairlight-mixer."
+    },
+    "classic_audio_no_dynamics": {
+      "message": "De klassieke audiomixer heeft geen expander, compressor of limiter."
+    },
+    "delay_too_long": {
+      "message": "Deze ingang neemt een delay van hooguit {max_delay} frames."
+    },
+    "no_delay": {
+      "message": "Deze ingang heeft geen delay."
+    },
+    "no_transition_rate": {
+      "message": "De huidige overgangsstijl van deze M/E heeft geen rate (stinger)."
     }
   },
   "services": {

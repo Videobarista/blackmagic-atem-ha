@@ -120,8 +120,162 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Connection"
+      },
+      "dsk": {
+        "name": "Switching DSK {dsk}"
+      },
+      "fade_to_black": {
+        "name": "Switching ME{me} Fade to black"
+      },
+      "in_transition": {
+        "name": "Switching ME{me} In transition"
+      },
+      "keyer": {
+        "name": "Switching ME{me} Key {key}"
+      },
+      "power_supply": {
+        "name": "Power supply"
+      },
+      "power_supply_n": {
+        "name": "Power supply {supply}"
+      },
+      "recording_switch": {
+        "name": "Record"
+      },
+      "streaming_switch": {
+        "name": "On air (streaming)"
+      }
+    },
+    "button": {
+      "macro": {
+        "name": "Switching Macro {macro}"
+      },
+      "macro_stop": {
+        "name": "Switching Stop macro"
+      },
+      "me_auto": {
+        "name": "Switching ME{me} Auto"
+      },
+      "me_cut": {
+        "name": "Switching ME{me} Cut"
+      }
+    },
+    "number": {
+      "audio_strip": {
+        "name": "Audio {input}"
+      }
+    },
+    "select": {
+      "audio_mix": {
+        "name": "Audio {input} AFV",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "afv": "AFV"
+        }
+      },
+      "aux": {
+        "name": "Switching AUX {aux}"
+      },
+      "me_preview": {
+        "name": "Switching ME{me} Preview"
+      },
+      "me_program": {
+        "name": "Switching ME{me} Program"
+      },
+      "media_player": {
+        "name": "Media player {player}"
+      },
+      "multiview_window": {
+        "name": "Switching Multiview {multiview} Window {window}"
+      },
+      "transition_style": {
+        "name": "Switching ME{me} Transition style",
+        "state": {
+          "mix": "Mix",
+          "dip": "Dip",
+          "wipe": "Wipe",
+          "dve": "DVE",
+          "stinger": "Stinger"
+        }
+      }
+    },
     "sensor": {
+      "address": {
+        "name": "IP address"
+      },
+      "audio_mix": {
+        "name": "Audio {input} AFV",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "afv": "AFV"
+        }
+      },
+      "audio_strip": {
+        "name": "Audio {input}"
+      },
+      "aux": {
+        "name": "Switching AUX {aux}"
+      },
+      "camera_tally": {
+        "name": "Camera {camera}",
+        "state": {
+          "on_air": "On air",
+          "preview": "Preview",
+          "off_air": "Off air"
+        }
+      },
+      "inputs_on_air": {
+        "name": "Input on air"
+      },
+      "macro_running": {
+        "name": "Switching Macro running"
+      },
+      "me_preview": {
+        "name": "Switching ME{me} Preview"
+      },
+      "me_program": {
+        "name": "Switching ME{me} Program"
+      },
+      "media_player": {
+        "name": "Media player {player}"
+      },
+      "mixer_message": {
+        "name": "Mixer message"
+      },
+      "model": {
+        "name": "Model"
+      },
+      "multiview_window": {
+        "name": "Switching Multiview {multiview} Window {window}"
+      },
+      "recording": {
+        "name": "Recording",
+        "state": {
+          "idle": "Idle",
+          "recording": "Recording",
+          "stopping": "Stopping",
+          "unknown": "Unknown"
+        }
+      },
+      "recording_time_left": {
+        "name": "Recording time left"
+      },
+      "stream_bitrate": {
+        "name": "Stream bitrate"
+      },
+      "stream_cache": {
+        "name": "Stream cache used"
+      },
+      "stream_started": {
+        "name": "Streaming since"
+      },
       "streaming": {
+        "name": "Streaming",
         "state": {
           "idle": "Idle",
           "connecting": "Connecting",
@@ -130,22 +284,8 @@
           "unknown": "Unknown"
         }
       },
-      "recording": {
-        "state": {
-          "idle": "Idle",
-          "recording": "Recording",
-          "stopping": "Stopping",
-          "unknown": "Unknown"
-        }
-      },
-      "audio_mix": {
-        "state": {
-          "off": "Off",
-          "on": "On",
-          "afv": "AFV"
-        }
-      },
       "transition_style": {
+        "name": "Switching ME{me} Transition style",
         "state": {
           "mix": "Mix",
           "dip": "Dip",
@@ -154,30 +294,25 @@
           "stinger": "Stinger"
         }
       },
-      "camera_tally": {
-        "state": {
-          "on_air": "On air",
-          "preview": "Preview",
-          "off_air": "Off air"
-        }
+      "video_mode": {
+        "name": "Video mode"
       }
     },
-    "select": {
-      "audio_mix": {
-        "state": {
-          "off": "Off",
-          "on": "On",
-          "afv": "AFV"
-        }
+    "switch": {
+      "dsk": {
+        "name": "Switching DSK {dsk}"
       },
-      "transition_style": {
-        "state": {
-          "mix": "Mix",
-          "dip": "Dip",
-          "wipe": "Wipe",
-          "dve": "DVE",
-          "stinger": "Stinger"
-        }
+      "fade_to_black": {
+        "name": "Switching ME{me} Fade to black"
+      },
+      "keyer": {
+        "name": "Switching ME{me} Key {key}"
+      },
+      "recording_switch": {
+        "name": "Record"
+      },
+      "streaming_switch": {
+        "name": "On air (streaming)"
       }
     }
   },
@@ -194,9 +329,6 @@
     "monitor_only_action": {
       "message": "{entity_id} belongs to a switcher set to monitor only."
     },
-    "not_supported": {
-      "message": "Not possible: {what}."
-    },
     "wrong_target": {
       "message": "{entity_id} cannot be used with the {action} action."
     },
@@ -211,6 +343,21 @@
     },
     "camera_values_unknown": {
       "message": "The switcher has not reported {values} for this camera yet. Give {values} too, so no setting changes that you did not ask for."
+    },
+    "classic_audio_fader_pan_only": {
+      "message": "The classic audio mixer only has fader and pan: gain, delay, EQ and make-up need a Fairlight switcher."
+    },
+    "classic_audio_no_dynamics": {
+      "message": "The classic audio mixer has no expander, compressor or limiter."
+    },
+    "delay_too_long": {
+      "message": "This input takes a delay of at most {max_delay} frames."
+    },
+    "no_delay": {
+      "message": "This input has no delay."
+    },
+    "no_transition_rate": {
+      "message": "The current transition style of this M/E has no rate (stinger)."
     }
   },
   "services": {

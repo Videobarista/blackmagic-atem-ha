@@ -31,8 +31,8 @@ from .camera import (
     CameraValue,
     merge_values,
 )
-from .const import DOMAIN, SECTION_CAMERA, SECTION_SWITCHING
-from .entity import DETAIL_ATTRIBUTES, AtemEntity, MonitorSensor, camera_label
+from .const import DOMAIN, SECTION_SWITCHING
+from .entity import DETAIL_ATTRIBUTES, AtemEntity, MonitorSensor, camera_number
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -83,10 +83,8 @@ class InputsOnAirSensor(AtemEntity, SensorEntity):
     downstream keyers and transitions count too.
     """
 
-    _attr_icon = "mdi:television-classic"
-
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "inputs_on_air", "Input on air")
+        super().__init__(hub, "inputs_on_air", "inputs_on_air")
         self._listen = (("tally",), ("sources",))
 
     def _sources(self, bit: int) -> list[int]:
@@ -124,10 +122,9 @@ class ModelSensor(AtemEntity, SensorEntity):
     """Product name as the switcher reports it (known even while it is off)."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:video-switch"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "model", "Model")
+        super().__init__(hub, "model", "model")
         self._listen = (("identity",),)
 
     @property
@@ -153,10 +150,9 @@ class VideoModeSensor(AtemEntity, SensorEntity):
     """The switcher's video standard."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:video-high-definition"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "video_mode", "Video mode")
+        super().__init__(hub, "video_mode", "video_mode")
         self._listen = (("video_mode",),)
 
     @property
@@ -174,10 +170,8 @@ class MixerMessageSensor(AtemEntity, SensorEntity):
     Home Assistant log.
     """
 
-    _attr_icon = "mdi:message-alert-outline"
-
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "mixer_message", "Mixer message")
+        super().__init__(hub, "mixer_message", "mixer_message")
         self._listen = (("message",),)
 
     @property
@@ -198,12 +192,8 @@ class MixerMessageSensor(AtemEntity, SensorEntity):
 class MacroRunningSensor(AtemEntity, SensorEntity):
     """Name of the running macro, or idle."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:script-text-play-outline"
-
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "macro_running", "Macro running")
+        super().__init__(hub, "macro_running", "macro_running")
         self._listen = (("macro_run",), ("macros",))
 
     @property
@@ -220,11 +210,9 @@ class StreamingSensor(AtemEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STREAMING_STATES
-    _attr_translation_key = "streaming"
-    _attr_icon = "mdi:broadcast"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "streaming", "Streaming")
+        super().__init__(hub, "streaming", "streaming")
         self._listen = (("streaming",),)
 
     @property
@@ -261,10 +249,9 @@ class StreamBitrateSensor(_StreamStatsSensor):
     _attr_native_unit_of_measurement = UnitOfDataRate.BITS_PER_SECOND
     _attr_suggested_unit_of_measurement = UnitOfDataRate.MEGABITS_PER_SECOND
     _attr_suggested_display_precision = 1
-    _attr_icon = "mdi:speedometer"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "stream_bitrate", "Stream bitrate")
+        super().__init__(hub, "stream_bitrate", "stream_bitrate")
 
     @property
     def native_value(self) -> int | None:
@@ -278,10 +265,9 @@ class StreamStartedSensor(AtemEntity, SensorEntity):
     """When the current stream went on air; dashboards show it as the stream duration."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
-    _attr_icon = "mdi:timer-play-outline"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "stream_started", "Streaming since")
+        super().__init__(hub, "stream_started", "stream_started")
         self._listen = (("streaming",),)
 
     @property
@@ -294,10 +280,9 @@ class StreamCacheSensor(_StreamStatsSensor):
     """How full the stream cache is (it fills when the connection cannot keep up)."""
 
     _attr_native_unit_of_measurement = PERCENTAGE
-    _attr_icon = "mdi:tray-full"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "stream_cache", "Stream cache used")
+        super().__init__(hub, "stream_cache", "stream_cache")
 
     @property
     def native_value(self) -> int | None:
@@ -312,11 +297,9 @@ class RecordingSensor(AtemEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = RECORDING_STATES
-    _attr_translation_key = "recording"
-    _attr_icon = "mdi:record-rec"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "recording", "Recording")
+        super().__init__(hub, "recording", "recording")
         self._listen = (("recording",),)
 
     @property
@@ -349,10 +332,9 @@ class RecordingTimeSensor(AtemEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_suggested_display_precision = 0
-    _attr_icon = "mdi:timer-sand"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "recording_time_left", "Recording time left")
+        super().__init__(hub, "recording_time_left", "recording_time_left")
         self._listen = (("recording",),)
 
     @property
@@ -366,10 +348,9 @@ class AddressSensor(AtemEntity, SensorEntity):
     """The IP address (or host name) Home Assistant uses for this switcher."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:ip-network"
 
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "address", "IP address")
+        super().__init__(hub, "address", "address")
 
     @property
     def available(self) -> bool:
@@ -399,15 +380,15 @@ class CameraSensor(AtemEntity, SensorEntity):
     actions or the camera's tile features.
     """
 
-    _section = SECTION_CAMERA
     _unrecorded_attributes = DETAIL_ATTRIBUTES
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = CAMERA_STATES
-    _attr_translation_key = "camera_tally"
 
     def __init__(self, hub: AtemHub, camera: int) -> None:
-        super().__init__(hub, f"camera{camera}", camera_label(hub, camera))
+        super().__init__(
+            hub, f"camera{camera}", "camera_tally", {"camera": camera_number(hub, camera)}
+        )
         self._camera = camera
         self._listen = (("camera", camera), ("tally",))
         hub.anchors[self.unique_id] = self

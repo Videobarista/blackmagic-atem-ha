@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import AtemConfigEntry
 from .atem import commands
 from .const import SECTION_SWITCHING
-from .entity import AtemEntity, number, section_name
+from .entity import AtemEntity, number
 from .hub import AtemHub
 
 PARALLEL_UPDATES = 0
@@ -48,13 +48,10 @@ async def async_setup_entry(
 class MeButton(AtemEntity, ButtonEntity):
     """Cut or Auto on an M/E (follows its next-transition selection)."""
 
-    _section = SECTION_SWITCHING
-
     def __init__(self, hub: AtemHub, me: int, action: str) -> None:
-        super().__init__(hub, f"me{me + 1}_{action}", f"ME{me + 1} {action.capitalize()}")
+        super().__init__(hub, f"me{me + 1}_{action}", f"me_{action}", {"me": str(me + 1)})
         self._me = me
         self._action = action
-        self._attr_icon = "mdi:content-cut" if action == "cut" else "mdi:transition"
 
     async def async_press(self) -> None:
         """Send the transition."""
@@ -67,22 +64,17 @@ class MeButton(AtemEntity, ButtonEntity):
 class MacroButton(AtemEntity, ButtonEntity):
     """Run one macro; named after the macro, follows renames."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:script-text-play"
-
     def __init__(self, hub: AtemHub, index: int) -> None:
-        width = len(str(max(hub.caps.macro_slots, 1)))
-        self._prefix = section_name(self._section, f"Macro {number(index, width)}")
-        super().__init__(hub, f"macro{index + 1}", self._prefix)
+        self.hub = hub
         self._index = index
+        self._number = number(index, len(str(max(hub.caps.macro_slots, 1))))
+        super().__init__(hub, f"macro{index + 1}", "macro", self._name_placeholders())
         self._listen = (("macros",),)
 
-    @property
-    def name(self) -> str:
-        """Macro number plus the name the switcher reports."""
+    def _name_placeholders(self) -> dict[str, str]:
+        """Macro number plus the name the switcher reports (follows renames)."""
         macro_name = self.hub.caps.macros.get(self._index)
-        return f"{self._prefix} {macro_name}" if macro_name else self._prefix
+        return {"macro": f"{self._number} {macro_name}" if macro_name else self._number}
 
     @property
     def available(self) -> bool:
@@ -97,12 +89,8 @@ class MacroButton(AtemEntity, ButtonEntity):
 class MacroStopButton(AtemEntity, ButtonEntity):
     """Stop the running macro."""
 
-    _section = SECTION_SWITCHING
-
-    _attr_icon = "mdi:stop"
-
     def __init__(self, hub: AtemHub) -> None:
-        super().__init__(hub, "macro_stop", "Stop macro")
+        super().__init__(hub, "macro_stop", "macro_stop")
 
     async def async_press(self) -> None:
         """Stop whatever macro runs."""
